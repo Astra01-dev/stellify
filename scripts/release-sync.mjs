@@ -91,13 +91,16 @@ if (existingIndex >= 0) {
   currentData.changelog.unshift(newEntry);
 }
 
+const githubReleaseUrl = process.env.GITHUB_RELEASE_URL || currentData.githubReleaseUrl || `https://github.com/Astra01-dev/stellify/releases/download/v${version}/${cleanFileName}`;
+
 const updatedRelease = {
   ...currentData,
   version,
   releaseDate: today,
   platform: 'Windows 10 / 11 (64-bit)',
   fileName: cleanFileName,
-  downloadUrl: `/releases/${cleanFileName}`,
+  downloadUrl: githubReleaseUrl,
+  githubReleaseUrl,
   fileSizeMB: sizeMB,
   sha256
 };
