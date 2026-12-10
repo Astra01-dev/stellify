@@ -24,8 +24,9 @@
 
   let isUpdatingEngine = false;
   let engineReport: EngineReport | null = null;
-  let isRefreshingReport = false;
   let bugMessage = '';
+  let bugError = '';
+  let bugInput: HTMLTextAreaElement | null = null;
   let donateAmount = 500;
 
   const WHATSAPP_BUG_URL = 'https://wa.me/221755296541';
@@ -38,34 +39,10 @@
   }
 
   async function refreshEngineReport() {
-    isRefreshingReport = true;
     try {
       engineReport = await invoke<EngineReport>('get_engine_report');
     } catch {
       engineReport = null;
-    } finally {
-      isRefreshingReport = false;
-    }
-  }
-
-  async function copyDiagnostic() {
-    if (!engineReport) {
-      showToast('Diagnostic indisponible pour le moment.', 'error');
-      return;
-    }
-    const report = engineReport;
-    const text = [
-      `Stellify ${report.appVersion} — ${report.platform}`,
-      `Moteur yt-dlp : ${report.ytdlpVersion}`,
-      `Source du binaire : ${report.engineSource}`,
-      `FFmpeg : ${report.ffmpegVersion}`,
-      `Runtime JavaScript : ${report.jsRuntime}`
-    ].join('\n');
-    try {
-      await navigator.clipboard.writeText(text);
-      showToast('Diagnostic moteur copié (sans cookies).', 'success');
-    } catch {
-      showToast('Impossible de copier le diagnostic.', 'error');
     }
   }
 
@@ -113,9 +90,11 @@
   async function reportBug() {
     const message = bugMessage.trim();
     if (!message) {
-      showToast('Décrivez le bug avant de l’envoyer.', 'error');
+      bugError = 'Ce champ est requis : décrivez le bug avant l’envoi.';
+      bugInput?.focus();
       return;
     }
+    bugError = '';
     const text = [
       'Bonjour, je signale un bug sur Stellify.',
       '',
@@ -133,8 +112,8 @@
 
   async function donate() {
     const amount = Math.round(Number(donateAmount));
-    if (!Number.isFinite(amount) || amount < 100) {
-      showToast('Le montant minimum est de 100 FCFA.', 'error');
+    if (!Number.isFinite(amount) || amount <= 0) {
+      showToast('Indiquez un montant supérieur à 0 FCFA.', 'error');
       return;
     }
     try {
@@ -261,45 +240,6 @@
     </button>
   </div>
 
-  <div class="engine-box">
-    <div class="engine-head">
-      <span class="engine-title">
-        <Icon name="bolt" size={13} />
-        <span>Diagnostic moteur</span>
-      </span>
-      <div class="engine-actions">
-        <button class="btn-chip" on:click={refreshEngineReport} disabled={isRefreshingReport}>
-          <Icon name="refresh" size={12} />
-          <span>{isRefreshingReport ? 'Lecture...' : 'Actualiser'}</span>
-        </button>
-        <button class="btn-chip" on:click={copyDiagnostic} disabled={!engineReport}>
-          <Icon name="copy" size={12} />
-          <span>Copier le diagnostic</span>
-        </button>
-      </div>
-    </div>
-
-    {#if engineReport}
-      <div class="engine-grid">
-        <span class="engine-key">yt-dlp</span>
-        <span class="engine-val">{engineReport.ytdlpVersion}</span>
-        <span class="engine-key">FFmpeg</span>
-        <span class="engine-val">{engineReport.ffmpegVersion}</span>
-        <span class="engine-key">Runtime JS</span>
-        <span class="engine-val">{engineReport.jsRuntime}</span>
-        <span class="engine-key">Binaire</span>
-        <span class="engine-val">{engineReport.engineSource}</span>
-      </div>
-      {#if engineReport.jsRuntime.startsWith('absent')}
-        <p class="engine-warn">
-          Compatibilité YouTube réduite : installez Deno (recommandé) ou Node.js.
-        </p>
-      {/if}
-    {:else}
-      <p class="engine-warn">Diagnostic indisponible pour le moment.</p>
-    {/if}
-  </div>
-
   <div class="divider"></div>
 
   <div class="inline-title">
@@ -345,12 +285,21 @@
       </p>
       <textarea
         class="support-input"
+        class:invalid={Boolean(bugError)}
         rows="3"
+        required
+        bind:this={bugInput}
         bind:value={bugMessage}
+        on:input={() => (bugError = '')}
+        aria-invalid={Boolean(bugError)}
+        aria-describedby={bugError ? 'bug-error' : undefined}
         placeholder="Ex. : le téléchargement s’arrête à 50 % sur cette vidéo…"
       ></textarea>
+      {#if bugError}
+        <span id="bug-error" class="field-error">{bugError}</span>
+      {/if}
       <button class="btn-secondary" on:click={reportBug}>
-        <Icon name="alert" size={14} />
+        <Icon name="send" size={14} />
         <span>Envoyer sur WhatsApp</span>
       </button>
     </div>
@@ -358,14 +307,13 @@
     <div class="support-box">
       <span class="support-title">Soutenir Stellify</span>
       <p class="support-desc">
-        Stellify reste gratuit. Un don via Wave (minimum 100 FCFA) aide à financer les
-        mises à jour.
+        Stellify reste gratuit. Un don via Wave aide à financer les mises à jour.
       </p>
       <div class="donate-row">
         <input
           class="support-input amount"
           type="number"
-          min="100"
+          min="1"
           step="100"
           bind:value={donateAmount}
           aria-label="Montant du don en FCFA"
@@ -407,62 +355,6 @@
     border: 1px solid var(--ctp-surface0);
     padding: 8px 11px;
     border-radius: 9px;
-  }
-
-  .engine-box {
-    background: var(--ctp-crust);
-    border: 1px solid var(--ctp-surface0);
-    border-radius: 12px;
-    padding: 10px 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .engine-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-
-  .engine-title {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.79rem;
-    font-weight: 700;
-    color: var(--ctp-subtext1);
-  }
-
-  .engine-actions {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-
-  .engine-grid {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: 4px 12px;
-    font-size: 0.76rem;
-  }
-
-  .engine-key {
-    color: var(--ctp-subtext0);
-    font-weight: 600;
-  }
-
-  .engine-val {
-    color: var(--ctp-text);
-    word-break: break-all;
-    font-family: ui-monospace, 'Cascadia Code', monospace;
-  }
-
-  .engine-warn {
-    font-size: 0.74rem;
-    color: var(--ctp-peach);
   }
 
   .theme-grid {
@@ -568,6 +460,15 @@
   .support-input:focus {
     outline: none;
     border-color: var(--ctp-mauve);
+  }
+
+  .support-input.invalid {
+    border-color: var(--ctp-red);
+  }
+
+  .field-error {
+    font-size: 0.72rem;
+    color: var(--ctp-red);
   }
 
   .donate-row {

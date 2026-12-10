@@ -27,7 +27,7 @@ import release from '../data/release.json';
           <input
             id="don-amount"
             type="number"
-            min="100"
+            min="1"
             step="100"
             value="500"
             aria-label="Montant du don en FCFA"
@@ -126,17 +126,17 @@ import release from '../data/release.json';
   function refreshDonation() {
     if (!donInput || !donBtn || !donHint) return;
     const amount = donAmount();
-    const valid = amount >= 100;
-    donBtn.href = `${WAVE_BASE}?amount=${valid ? amount : 100}`;
+    const valid = amount >= 1;
+    donBtn.href = `${WAVE_BASE}?amount=${valid ? amount : 1}`;
     donHint.textContent = valid
       ? `Don de ${amount} FCFA via Wave.`
-      : 'Minimum 100 FCFA pour un don.';
+      : 'Indiquez un montant supérieur à 0 FCFA.';
     donHint.classList.toggle('invalid', !valid);
   }
 
   donInput?.addEventListener('input', refreshDonation);
   donBtn?.addEventListener('click', (event) => {
-    if (donAmount() < 100) {
+    if (donAmount() < 1) {
       event.preventDefault();
       refreshDonation();
     }

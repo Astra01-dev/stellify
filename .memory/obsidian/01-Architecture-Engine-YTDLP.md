@@ -8,4 +8,4 @@ Lié à [[00-Index-Stellify]] · voir aussi [[04-Decisions-et-Pieges]].
 - `commands/inspect.rs` : mêmes profils/runtime pour `inspect_url` et `download_thumbnail_only`.
 - `commands/system.rs` : `get_engine_report` (diagnostic sans cookies) et `update_ytdlp_binary` (refuse un binaire système, vérifie l'écriture, compare avant/après).
 - `utils.rs` : `humanize_ytdlp_error` → `[ACTION:RETRY]`, `[ACTION:SETTINGS]`, `[ACTION:AUTO_QUALITY]`.
-- Front : `QueueList.svelte` (`parseErrorAction`, bouton « Réessayer (autre client) »), `SettingsView.svelte` (diagnostic moteur).
+- Front : `QueueList.svelte` (`parseErrorAction`, bouton « Réessayer (autre client) »), `SettingsView.svelte` (rapport moteur silencieux pour le signalement de bug).

@@ -1,14 +1,22 @@
 {
   "appName": "Stellify",
   "tagline": "Extraction média haute vitesse • Multi-plateforme & Audio HD",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "releaseDate": "2026-12-10",
   "platform": "Windows 10 / 11 (64-bit)",
-  "fileName": "Stellify_0.1.1_x64-setup.exe",
-  "downloadUrl": "https://github.com/Astra01-dev/stellify/releases/download/v0.1.1/Stellify_0.1.1_x64-setup.exe",
+  "fileName": "Stellify_0.1.2_x64-setup.exe",
+  "downloadUrl": "https://github.com/Astra01-dev/stellify/releases/download/v0.1.2/Stellify_0.1.2_x64-setup.exe",
   "fileSizeMB": "115.2 Mo",
-  "sha256": "039458c31ce014274537462cc18f7411d4f02e0b0ce2ab8d1185c735637babed",
+  "sha256": "212d4af3ec84720d759030902a23e1fadbaf002e6bd836ea99daa67b1232690d",
   "changelog": [
+    {
+      "version": "0.1.2",
+      "date": "2026-12-10",
+      "title": "Mise à jour Stellify v0.1.2",
+      "highlights": [
+        "Corrections mineures"
+      ]
+    },
     {
       "version": "0.1.1",
       "date": "2026-12-10",
@@ -37,5 +45,5 @@
       ]
     }
   ],
-  "githubReleaseUrl": "https://github.com/Astra01-dev/stellify/releases/download/v0.1.1/Stellify_0.1.1_x64-setup.exe"
+  "githubReleaseUrl": "https://github.com/Astra01-dev/stellify/releases/download/v0.1.2/Stellify_0.1.2_x64-setup.exe"
 }
