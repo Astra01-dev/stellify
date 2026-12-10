@@ -93,4 +93,40 @@ import release from '../data/release.json';
     border-color: var(--ctp-mauve);
     background: var(--ctp-surface1);
   }
+
+  @media (max-width: 720px) {
+    .nav-inner {
+      height: auto;
+      min-height: 64px;
+      flex-wrap: wrap;
+      padding: 10px 0;
+      row-gap: 4px;
+    }
+
+    .nav-links {
+      width: 100%;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.82rem;
+    }
+
+    .nav-cta {
+      padding: 6px 12px;
+    }
+  }
+
+  @media (max-width: 380px) {
+    .version-pill {
+      display: none;
+    }
+
+    .nav-links {
+      gap: 6px;
+      font-size: 0.78rem;
+    }
+
+    .nav-cta {
+      padding: 5px 9px;
+    }
+  }
 </style>
