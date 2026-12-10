@@ -27,7 +27,7 @@ import release from '../data/release.json';
           <input
             id="don-amount"
             type="number"
-            min="1"
+            min="100"
             step="100"
             value="500"
             aria-label="Montant du don en FCFA"
@@ -151,15 +151,19 @@ import release from '../data/release.json';
 
   .hero-grid {
     display: grid;
-    grid-template-columns: 1.2fr 0.9fr;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.9fr);
     gap: 36px;
     align-items: center;
   }
 
   @media (max-width: 820px) {
     .hero-grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
+  }
+
+  .hero-copy {
+    min-width: 0;
   }
 
   .status-badge {
@@ -326,6 +330,7 @@ import release from '../data/release.json';
     flex-direction: column;
     gap: 18px;
     box-shadow: 0 18px 40px rgba(24, 25, 38, 0.45);
+    min-width: 0;
   }
 
   .card-header {
@@ -386,6 +391,7 @@ import release from '../data/release.json';
     display: flex;
     flex-direction: column;
     gap: 6px;
+    min-width: 0;
   }
 
   .hash-top {
@@ -418,5 +424,6 @@ import release from '../data/release.json';
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    min-width: 0;
   }
 </style>
