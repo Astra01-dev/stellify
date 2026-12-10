@@ -18,6 +18,32 @@ import release from '../data/release.json';
         {release.tagline}. Une application desktop légère, rapide et respectueuse de votre vie privée, propulsée par Rust et yt-dlp.
       </p>
 
+      <div class="don-strip">
+        <div class="don-copy">
+          <strong>Soutenir Stellify</strong>
+          <span>Le projet reste gratuit. Un don via Wave aide à financer les mises à jour.</span>
+        </div>
+        <div class="don-controls">
+          <input
+            id="don-amount"
+            type="number"
+            min="100"
+            step="100"
+            value="500"
+            aria-label="Montant du don en FCFA"
+          />
+          <span class="don-currency">FCFA</span>
+          <a
+            id="don-btn"
+            class="btn-donate"
+            href="https://pay.wave.com/m/M_sn_l6G_O0KXAQHS/c/sn/?amount=500"
+            target="_blank"
+            rel="noopener">Donner avec Wave</a
+          >
+        </div>
+        <span id="don-hint" class="don-hint" aria-live="polite">Don de 500 FCFA via Wave.</span>
+      </div>
+
       <div class="cta-group">
         <a href={release.downloadUrl} download={release.fileName} class="btn-download">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -86,6 +112,36 @@ import release from '../data/release.json';
       }, 2000);
     } catch {}
   });
+
+  const WAVE_BASE = 'https://pay.wave.com/m/M_sn_l6G_O0KXAQHS/c/sn/';
+  const donInput = document.getElementById('don-amount');
+  const donBtn = document.getElementById('don-btn');
+  const donHint = document.getElementById('don-hint');
+
+  function donAmount() {
+    const value = Math.round(Number(donInput?.value));
+    return Number.isFinite(value) ? value : 0;
+  }
+
+  function refreshDonation() {
+    if (!donInput || !donBtn || !donHint) return;
+    const amount = donAmount();
+    const valid = amount >= 100;
+    donBtn.href = `${WAVE_BASE}?amount=${valid ? amount : 100}`;
+    donHint.textContent = valid
+      ? `Don de ${amount} FCFA via Wave.`
+      : 'Minimum 100 FCFA pour un don.';
+    donHint.classList.toggle('invalid', !valid);
+  }
+
+  donInput?.addEventListener('input', refreshDonation);
+  donBtn?.addEventListener('click', (event) => {
+    if (donAmount() < 100) {
+      event.preventDefault();
+      refreshDonation();
+    }
+  });
+  refreshDonation();
 </script>
 
 <style>
@@ -147,6 +203,87 @@ import release from '../data/release.json';
     color: var(--ctp-subtext0);
     max-width: 540px;
     margin-bottom: 28px;
+  }
+
+  .don-strip {
+    background: var(--ctp-mantle);
+    border: 1px solid var(--ctp-surface0);
+    border-radius: 14px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 20px;
+    max-width: 560px;
+  }
+
+  .don-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .don-copy strong {
+    font-size: 0.86rem;
+    color: var(--ctp-text);
+  }
+
+  .don-copy span {
+    font-size: 0.76rem;
+    color: var(--ctp-subtext0);
+  }
+
+  .don-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .don-controls input {
+    width: 110px;
+    background: var(--ctp-crust);
+    border: 1px solid var(--ctp-surface1);
+    color: var(--ctp-text);
+    border-radius: 9px;
+    padding: 7px 10px;
+    font: inherit;
+    font-size: 0.82rem;
+  }
+
+  .don-controls input:focus {
+    outline: none;
+    border-color: var(--ctp-mauve);
+  }
+
+  .don-currency {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--ctp-subtext0);
+  }
+
+  .btn-donate {
+    background: var(--ctp-green);
+    color: var(--ctp-crust);
+    font-weight: 800;
+    font-size: 0.8rem;
+    padding: 8px 14px;
+    border-radius: 9px;
+    transition: transform 0.15s ease, opacity 0.15s ease;
+  }
+
+  .btn-donate:hover {
+    transform: translateY(-1px);
+    opacity: 0.92;
+  }
+
+  .don-hint {
+    font-size: 0.72rem;
+    color: var(--ctp-subtext0);
+  }
+
+  .don-hint.invalid {
+    color: var(--ctp-peach);
   }
 
   .cta-group {

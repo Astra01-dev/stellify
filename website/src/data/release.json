@@ -7,17 +7,20 @@
   "fileName": "Stellify_0.1.1_x64-setup.exe",
   "downloadUrl": "https://github.com/Astra01-dev/stellify/releases/download/v0.1.1/Stellify_0.1.1_x64-setup.exe",
   "fileSizeMB": "115.2 Mo",
-  "sha256": "26a64ccfe8e101a5c4d464b7c18c9b51c879ee0741abbfbc7aa206186da766cf",
+  "sha256": "039458c31ce014274537462cc18f7411d4f02e0b0ce2ab8d1185c735637babed",
   "changelog": [
     {
       "version": "0.1.1",
       "date": "2026-12-10",
       "title": "Mise à jour Stellify v0.1.1",
       "highlights": [
-        "Extraction YouTube fiabilisée : runtime JavaScript Deno embarqué et repli automatique sur plusieurs clients d'extraction (visionos, tv_samsung, android, iOS)",
-        "Nouvelles tentatives automatiques sur les erreurs transitoires (403, réponse player incomplète, format indisponible)",
-        "Diagnostic moteur dans les Réglages : versions yt-dlp / FFmpeg / runtime JS, source du binaire et rapport copiable sans cookies",
-        "Messages d'erreur plus clairs avec bouton « Réessayer (autre client) » et mise à jour du moteur durcie"
+        "Correctif : les téléchargements YouTube échouent moins souvent (message « la page doit être rechargée ») grâce à de nouvelles tentatives automatiques",
+        "Correctif : les erreurs temporaires de connexion ou de format sont réessayées automatiquement",
+        "Nouveau : bouton « Réessayer (autre client) » quand une vidéo YouTube ne se charge pas du premier coup",
+        "Nouveau : diagnostic du moteur dans les Réglages (versions de yt-dlp, FFmpeg et du runtime JavaScript) avec rapport copiable",
+        "Nouveau : sections « Signaler un bug » (WhatsApp) et « Soutenir Stellify » (don Wave) dans les Réglages",
+        "Nouveau : possibilité de soutenir le projet directement depuis le site avant de télécharger l'application",
+        "Amélioration : messages d'erreur plus clairs et mise à jour du moteur plus sûre"
       ]
     },
     {
@@ -28,8 +31,8 @@
         "Téléchargement parallèle haute vitesse (jusqu’à 5 tâches simultanées)",
         "Support YouTube, Playlists, TikTok, Instagram, X/Twitter, SoundCloud et 1000+ sites",
         "Extraction audio HD (MP3 320k, FLAC, WAV, OPUS, M4A) & découpage d’extraits précis",
-        "Suppression automatique des sponsors (SponsorBlock) et intégration des chapitres",
-        "Mode public sécurisé sans cookies par défaut + import local optionnel cookies.txt",
+        "Suppression automatique des sponsors et intégration des chapitres",
+        "Mode public sécurisé par défaut, avec import optionnel de vos cookies pour les vidéos privées",
         "Interface native avec 4 thèmes Catppuccin (Latte, Frappé, Macchiato, Mocha)"
       ]
     }

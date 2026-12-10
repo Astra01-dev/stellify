@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
   import { open } from '@tauri-apps/plugin-dialog';
+  import { openUrl } from '@tauri-apps/plugin-opener';
   import { onMount } from 'svelte';
   import Icon from '../Icon.svelte';
   import {
@@ -24,6 +25,11 @@
   let isUpdatingEngine = false;
   let engineReport: EngineReport | null = null;
   let isRefreshingReport = false;
+  let bugMessage = '';
+  let donateAmount = 500;
+
+  const WHATSAPP_BUG_URL = 'https://wa.me/221755296541';
+  const WAVE_PAYMENT_URL = 'https://pay.wave.com/m/M_sn_l6G_O0KXAQHS/c/sn/';
 
   onMount(refreshEngineReport);
 
@@ -89,6 +95,52 @@
       showToast(String(err), 'error');
     } finally {
       isUpdatingEngine = false;
+    }
+  }
+
+  function systemInfoLines(): string[] {
+    const report = engineReport;
+    return [
+      `Stellify : ${report?.appVersion ?? 'inconnue'}`,
+      `Plateforme : ${report?.platform ?? 'inconnue'}`,
+      `yt-dlp : ${report?.ytdlpVersion ?? 'inconnu'}`,
+      `FFmpeg : ${report?.ffmpegVersion ?? 'inconnu'}`,
+      `Runtime JavaScript : ${report?.jsRuntime ?? 'inconnu'}`,
+      `Moteur : ${report?.engineSource ?? 'inconnu'}`
+    ];
+  }
+
+  async function reportBug() {
+    const message = bugMessage.trim();
+    if (!message) {
+      showToast('Décrivez le bug avant de l’envoyer.', 'error');
+      return;
+    }
+    const text = [
+      'Bonjour, je signale un bug sur Stellify.',
+      '',
+      message,
+      '',
+      '--- Informations système ---',
+      ...systemInfoLines()
+    ].join('\n');
+    try {
+      await openUrl(`${WHATSAPP_BUG_URL}?text=${encodeURIComponent(text)}`);
+    } catch {
+      showToast('Impossible d’ouvrir WhatsApp.', 'error');
+    }
+  }
+
+  async function donate() {
+    const amount = Math.round(Number(donateAmount));
+    if (!Number.isFinite(amount) || amount < 100) {
+      showToast('Le montant minimum est de 100 FCFA.', 'error');
+      return;
+    }
+    try {
+      await openUrl(`${WAVE_PAYMENT_URL}?amount=${amount}`);
+    } catch {
+      showToast('Impossible d’ouvrir Wave.', 'error');
     }
   }
 </script>
@@ -276,6 +328,56 @@
       </button>
     {/each}
   </div>
+
+  <div class="divider"></div>
+
+  <div class="inline-title">
+    <Icon name="alert" size={16} />
+    <h2>Aide & Soutien</h2>
+  </div>
+
+  <div class="support-grid">
+    <div class="support-box">
+      <span class="support-title">Signaler un bug</span>
+      <p class="support-desc">
+        Décrivez le problème : votre message s’ouvre dans WhatsApp avec les informations de
+        votre système (sans cookies ni données personnelles).
+      </p>
+      <textarea
+        class="support-input"
+        rows="3"
+        bind:value={bugMessage}
+        placeholder="Ex. : le téléchargement s’arrête à 50 % sur cette vidéo…"
+      ></textarea>
+      <button class="btn-secondary" on:click={reportBug}>
+        <Icon name="alert" size={14} />
+        <span>Envoyer sur WhatsApp</span>
+      </button>
+    </div>
+
+    <div class="support-box">
+      <span class="support-title">Soutenir Stellify</span>
+      <p class="support-desc">
+        Stellify reste gratuit. Un don via Wave (minimum 100 FCFA) aide à financer les
+        mises à jour.
+      </p>
+      <div class="donate-row">
+        <input
+          class="support-input amount"
+          type="number"
+          min="100"
+          step="100"
+          bind:value={donateAmount}
+          aria-label="Montant du don en FCFA"
+        />
+        <span class="currency">FCFA</span>
+      </div>
+      <button class="btn-secondary" on:click={donate}>
+        <Icon name="link" size={14} />
+        <span>Faire un don avec Wave</span>
+      </button>
+    </div>
+  </div>
 </section>
 
 <style>
@@ -416,5 +518,71 @@
   .divider {
     height: 1px;
     background: var(--ctp-surface0);
+  }
+
+  .support-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  @media (max-width: 640px) {
+    .support-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .support-box {
+    background: var(--ctp-crust);
+    border: 1px solid var(--ctp-surface0);
+    border-radius: 12px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .support-title {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--ctp-text);
+  }
+
+  .support-desc {
+    font-size: 0.75rem;
+    color: var(--ctp-subtext0);
+    line-height: 1.45;
+  }
+
+  .support-input {
+    background: var(--ctp-mantle);
+    border: 1px solid var(--ctp-surface1);
+    color: var(--ctp-text);
+    border-radius: 9px;
+    padding: 8px 10px;
+    font: inherit;
+    font-size: 0.78rem;
+    resize: vertical;
+  }
+
+  .support-input:focus {
+    outline: none;
+    border-color: var(--ctp-mauve);
+  }
+
+  .donate-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .donate-row .amount {
+    flex: 1;
+  }
+
+  .currency {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--ctp-subtext0);
   }
 </style>
