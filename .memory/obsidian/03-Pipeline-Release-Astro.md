@@ -9,4 +9,4 @@ Lié à [[00-Index-Stellify]] · voir aussi [[04-Decisions-et-Pieges]].
 - `.github/workflows/release.yml` : sur tag `v*`, build Windows et upload de l'installeur sur GitHub Releases (`Astra01-dev/stellify`).
 - Ordre release : bump version → `pnpm release:preflight` → `pnpm tauri build` → `pnpm release:sync --highlights "…|…"` → `pnpm website:build`.
 - Site : bloc don Wave dans `HeroDownload.astro` (montant libre, `amount` mis à jour), footer TikTok/GitHub/Portfolio, changelog en langage clair via `release.json`.
-- Responsivité site : navbar repliable (≤720 px) et grille hero `minmax(0, …)` + `min-width: 0` sur carte/empreinte ; testé sans débordement à 320, 375, 768 et 1280 px.
+- Responsivité site : navbar sur une seule ligne (bouton « Télécharger » retiré, liens réduits ≤420 px) et grille hero `minmax(0, …)` + `min-width: 0` sur carte/empreinte ; testé sans débordement à 320, 375, 768 et 1280 px.
