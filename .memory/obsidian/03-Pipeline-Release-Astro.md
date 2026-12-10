@@ -8,3 +8,4 @@ Lié à [[00-Index-Stellify]] · voir aussi [[04-Decisions-et-Pieges]].
 - `website/` : Astro statique, `release.json` alimente le téléchargement et `ChangelogSection.astro`.
 - `.github/workflows/release.yml` : sur tag `v*`, build Windows et upload de l'installeur sur GitHub Releases (`Astra01-dev/stellify`).
 - Ordre release : bump version → `pnpm release:preflight` → `pnpm tauri build` → `pnpm release:sync --highlights "…|…"` → `pnpm website:build`.
+- Site : bloc don Wave dans `HeroDownload.astro` (min 100 FCFA, `amount` mis à jour), footer TikTok/GitHub/Portfolio, changelog en langage clair via `release.json`.
