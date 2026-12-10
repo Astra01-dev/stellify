@@ -13,6 +13,8 @@
     "tauri": "tauri",
     "sidecars:fetch": "node scripts/fetch-sidecars.mjs",
     "sidecars:check": "node scripts/fetch-sidecars.mjs --check",
+    "graph:update": "node scripts/update-graph.mjs",
+    "graph:hook": "node scripts/update-graph.mjs --install-hook",
     "smoke:ytdlp": "node scripts/ytdlp-smoke.mjs",
     "release:preflight": "pnpm sidecars:check && pnpm check && pnpm smoke:ytdlp",
     "website:dev": "pnpm --dir website dev",
