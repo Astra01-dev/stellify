@@ -1,0 +1,285 @@
+---
+import release from '../data/release.json';
+---
+
+<section id="download" class="hero">
+  <div class="container hero-grid">
+    <div class="hero-copy">
+      <div class="status-badge">
+        <span class="dot"></span>
+        <span>Dernière version stable • {release.releaseDate}</span>
+      </div>
+
+      <h1>
+        Téléchargez vos médias <span class="gradient-text">sans friction.</span>
+      </h1>
+
+      <p class="lead">
+        {release.tagline}. Une application desktop légère, rapide et respectueuse de votre vie privée, propulsée par Rust et yt-dlp.
+      </p>
+
+      <div class="cta-group">
+        <a href={release.downloadUrl} download={release.fileName} class="btn-download">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span>Télécharger pour Windows (.exe)</span>
+        </a>
+        <span class="meta-hint">
+          Version <strong>{release.version}</strong> • {release.fileSizeMB} • {release.platform}
+        </span>
+      </div>
+    </div>
+
+    <aside class="release-card">
+      <div class="card-header">
+        <img src="/images/app-icon.png" alt="Stellify" class="card-logo" />
+        <div>
+          <h2>{release.fileName}</h2>
+          <p>Installeur officiel Windows x64</p>
+        </div>
+      </div>
+
+      <div class="spec-list">
+        <div class="spec-row">
+          <span>Version</span>
+          <strong>v{release.version}</strong>
+        </div>
+        <div class="spec-row">
+          <span>Date de publication</span>
+          <strong>{release.releaseDate}</strong>
+        </div>
+        <div class="spec-row">
+          <span>Taille du fichier</span>
+          <strong>{release.fileSizeMB}</strong>
+        </div>
+        <div class="spec-row">
+          <span>Système requis</span>
+          <strong>{release.platform}</strong>
+        </div>
+      </div>
+
+      <div class="hash-box">
+        <div class="hash-top">
+          <span>Empreinte SHA-256</span>
+          <button type="button" id="copy-sha-btn" data-sha={release.sha256}>Copier</button>
+        </div>
+        <code class="hash-value" title={release.sha256}>{release.sha256}</code>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<script>
+  const btn = document.getElementById('copy-sha-btn');
+  btn?.addEventListener('click', async () => {
+    const sha = btn.getAttribute('data-sha') || '';
+    if (!sha) return;
+    try {
+      await navigator.clipboard.writeText(sha);
+      const prev = btn.textContent;
+      btn.textContent = 'Copié !';
+      setTimeout(() => {
+        btn.textContent = prev;
+      }, 2000);
+    } catch {}
+  });
+</script>
+
+<style>
+  .hero {
+    padding: 64px 0 48px;
+  }
+
+  .hero-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 0.9fr;
+    gap: 36px;
+    align-items: center;
+  }
+
+  @media (max-width: 820px) {
+    .hero-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--ctp-mantle);
+    border: 1px solid var(--ctp-surface0);
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--ctp-subtext1);
+    margin-bottom: 18px;
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ctp-green);
+    box-shadow: 0 0 8px var(--ctp-green);
+  }
+
+  h1 {
+    font-size: clamp(2.1rem, 4vw, 3rem);
+    font-weight: 900;
+    line-height: 1.12;
+    letter-spacing: -0.03em;
+    margin-bottom: 16px;
+  }
+
+  .gradient-text {
+    background: linear-gradient(135deg, var(--ctp-mauve), var(--ctp-blue));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .lead {
+    font-size: 1.02rem;
+    color: var(--ctp-subtext0);
+    max-width: 540px;
+    margin-bottom: 28px;
+  }
+
+  .cta-group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .btn-download {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: linear-gradient(135deg, var(--ctp-mauve), var(--ctp-blue));
+    color: var(--ctp-crust);
+    font-weight: 800;
+    font-size: 0.98rem;
+    padding: 14px 24px;
+    border-radius: 13px;
+    box-shadow: 0 10px 28px rgba(198, 160, 246, 0.28);
+    transition: transform 0.15s ease, opacity 0.15s ease;
+  }
+
+  .btn-download:hover {
+    transform: translateY(-2px);
+    opacity: 0.95;
+  }
+
+  .meta-hint {
+    font-size: 0.8rem;
+    color: var(--ctp-subtext0);
+  }
+
+  .release-card {
+    background: var(--ctp-mantle);
+    border: 1px solid var(--ctp-surface0);
+    border-radius: 18px;
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    box-shadow: 0 18px 40px rgba(24, 25, 38, 0.45);
+  }
+
+  .card-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .card-logo {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    object-fit: cover;
+  }
+
+  .card-header h2 {
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: var(--ctp-text);
+    word-break: break-all;
+  }
+
+  .card-header p {
+    font-size: 0.78rem;
+    color: var(--ctp-subtext0);
+  }
+
+  .spec-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    background: var(--ctp-crust);
+    padding: 14px;
+    border-radius: 12px;
+    border: 1px solid var(--ctp-surface0);
+  }
+
+  .spec-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.82rem;
+  }
+
+  .spec-row span {
+    color: var(--ctp-subtext0);
+  }
+
+  .spec-row strong {
+    color: var(--ctp-text);
+    font-weight: 700;
+  }
+
+  .hash-box {
+    background: var(--ctp-crust);
+    border: 1px solid var(--ctp-surface0);
+    border-radius: 11px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .hash-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.74rem;
+    color: var(--ctp-subtext0);
+  }
+
+  .hash-top button {
+    background: var(--ctp-surface0);
+    color: var(--ctp-mauve);
+    border: none;
+    padding: 3px 9px;
+    border-radius: 6px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .hash-top button:hover {
+    background: var(--ctp-surface1);
+  }
+
+  .hash-value {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+    color: var(--ctp-teal);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+</style>

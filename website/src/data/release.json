@@ -1,0 +1,26 @@
+{
+  "appName": "Stellify",
+  "tagline": "Extraction média haute vitesse • Multi-plateforme & Audio HD",
+  "version": "0.1.0",
+  "releaseDate": "2026-12-10",
+  "platform": "Windows 10 / 11 (64-bit)",
+  "fileName": "Stellify_0.1.0_x64-setup.exe",
+  "downloadUrl": "/releases/Stellify_0.1.0_x64-setup.exe",
+  "fileSizeMB": "85.2 Mo",
+  "sha256": "f9678bcd9ef287b0f812e2274144a19a67a10410aa811d2b4dad356305c1e481",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "title": "Première release officielle de Stellify",
+      "highlights": [
+        "Téléchargement parallèle haute vitesse (jusqu’à 5 tâches simultanées)",
+        "Support YouTube, Playlists, TikTok, Instagram, X/Twitter, SoundCloud et 1000+ sites",
+        "Extraction audio HD (MP3 320k, FLAC, WAV, OPUS, M4A) & découpage d’extraits précis",
+        "Suppression automatique des sponsors (SponsorBlock) et intégration des chapitres",
+        "Mode public sécurisé sans cookies par défaut + import local optionnel cookies.txt",
+        "Interface native avec 4 thèmes Catppuccin (Latte, Frappé, Macchiato, Mocha)"
+      ]
+    }
+  ]
+}

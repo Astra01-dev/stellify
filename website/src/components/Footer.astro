@@ -1,0 +1,46 @@
+---
+import release from '../data/release.json';
+---
+
+<footer class="footer">
+  <div class="container footer-inner">
+    <div class="footer-brand">
+      <img src="/images/app-icon.png" alt="Stellify" />
+      <span>{release.appName} — v{release.version}</span>
+    </div>
+    <p>Propulsé par Tauri, Rust & Astro • Thème Catppuccin Macchiato</p>
+  </div>
+</footer>
+
+<style>
+  .footer {
+    margin-top: auto;
+    border-top: 1px solid var(--ctp-surface0);
+    background: var(--ctp-crust);
+    padding: 22px 0;
+  }
+
+  .footer-inner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    font-size: 0.8rem;
+    color: var(--ctp-subtext0);
+  }
+
+  .footer-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    color: var(--ctp-text);
+  }
+
+  .footer-brand img {
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+  }
+</style>

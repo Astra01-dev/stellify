@@ -1,0 +1,126 @@
+---
+const features = [
+  {
+    title: 'Moteur parallèle ultra-rapide',
+    desc: 'Téléchargez jusqu’à 5 vidéos simultanément avec contrôle natif Pause/Reprendre et limiteur de bande passante.',
+    accent: 'var(--ctp-mauve)'
+  },
+  {
+    title: 'Playlists & Découpage précis',
+    desc: 'Sélectionnez les vidéos d’une playlist dans un sous-dossier dédié ou extrayez un segment exact (début / fin).',
+    accent: 'var(--ctp-blue)'
+  },
+  {
+    title: 'Audio HD & Préréglages',
+    desc: 'Conversion directe en MP3 320k, FLAC, WAV ou OPUS avec métadonnées et pochette intégrées.',
+    accent: 'var(--ctp-green)'
+  },
+  {
+    title: 'SponsorBlock & Chapitres',
+    desc: 'Suppression automatique des segments sponsorisés et découpage ou intégration native des chapitres.',
+    accent: 'var(--ctp-peach)'
+  },
+  {
+    title: 'Confidentialité garantie',
+    desc: 'Fonctionne sans cookies par défaut. Vos fichiers locaux et préférences restent strictement sur votre PC.',
+    accent: 'var(--ctp-teal)'
+  },
+  {
+    title: '4 Thèmes Catppuccin',
+    desc: 'Interface native légère propulsée par Tauri v2 avec thèmes Latte, Frappé, Macchiato et Mocha.',
+    accent: 'var(--ctp-pink)'
+  }
+];
+---
+
+<section id="features" class="section">
+  <div class="container">
+    <div class="section-head">
+      <h2>Conçu pour la vitesse et la simplicité</h2>
+      <p>Tout ce dont vous avez besoin pour archiver vos vidéos et musiques sans publicité ni pisteur.</p>
+    </div>
+
+    <div class="grid">
+      {features.map((f) => (
+        <article class="feature-card">
+          <span class="accent-bar" style={`background: ${f.accent}`}></span>
+          <h3>{f.title}</h3>
+          <p>{f.desc}</p>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .section {
+    padding: 44px 0;
+  }
+
+  .section-head {
+    margin-bottom: 26px;
+  }
+
+  .section-head h2 {
+    font-size: 1.45rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin-bottom: 6px;
+  }
+
+  .section-head p {
+    font-size: 0.92rem;
+    color: var(--ctp-subtext0);
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+
+  @media (max-width: 860px) {
+    .grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  @media (max-width: 560px) {
+    .grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .feature-card {
+    background: var(--ctp-mantle);
+    border: 1px solid var(--ctp-surface0);
+    border-radius: 15px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: border-color 0.15s ease, transform 0.15s ease;
+  }
+
+  .feature-card:hover {
+    border-color: var(--ctp-surface1);
+    transform: translateY(-2px);
+  }
+
+  .accent-bar {
+    width: 28px;
+    height: 4px;
+    border-radius: 999px;
+  }
+
+  .feature-card h3 {
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: var(--ctp-text);
+  }
+
+  .feature-card p {
+    font-size: 0.84rem;
+    color: var(--ctp-subtext0);
+  }
+</style>

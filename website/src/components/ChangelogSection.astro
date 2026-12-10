@@ -1,0 +1,109 @@
+---
+import release from '../data/release.json';
+---
+
+<section id="changelog" class="section">
+  <div class="container">
+    <div class="section-head">
+      <h2>Notes de version</h2>
+      <p>Suivi automatique des mises à jour publiées pour Stellify.</p>
+    </div>
+
+    <div class="releases-stack">
+      {release.changelog.map((entry) => (
+        <article class="log-card">
+          <div class="log-top">
+            <div class="log-title">
+              <span class="ver-badge">v{entry.version}</span>
+              <h3>{entry.title}</h3>
+            </div>
+            <time class="log-date">{entry.date}</time>
+          </div>
+          <ul>
+            {entry.highlights.map((item) => (
+              <li>{item}</li>
+            ))}
+          </ul>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .section {
+    padding: 36px 0 64px;
+  }
+
+  .section-head {
+    margin-bottom: 22px;
+  }
+
+  .section-head h2 {
+    font-size: 1.45rem;
+    font-weight: 800;
+    margin-bottom: 4px;
+  }
+
+  .section-head p {
+    font-size: 0.9rem;
+    color: var(--ctp-subtext0);
+  }
+
+  .releases-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .log-card {
+    background: var(--ctp-mantle);
+    border: 1px solid var(--ctp-surface0);
+    border-radius: 16px;
+    padding: 22px;
+  }
+
+  .log-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+
+  .log-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .ver-badge {
+    background: color-mix(in srgb, var(--ctp-mauve) 18%, var(--ctp-crust));
+    color: var(--ctp-mauve);
+    border: 1px solid var(--ctp-mauve);
+    font-size: 0.76rem;
+    font-weight: 800;
+    padding: 2px 9px;
+    border-radius: 7px;
+  }
+
+  .log-title h3 {
+    font-size: 1rem;
+    font-weight: 700;
+  }
+
+  .log-date {
+    font-size: 0.8rem;
+    color: var(--ctp-subtext0);
+  }
+
+  ul {
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    color: var(--ctp-subtext1);
+    font-size: 0.88rem;
+  }
+</style>
