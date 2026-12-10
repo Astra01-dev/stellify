@@ -15,6 +15,10 @@
           "name": "binaries/yt-dlp",
           "sidecar": true,
           "args": true
+        },
+        {
+          "name": "yt-dlp",
+          "args": true
         }
       ]
     },

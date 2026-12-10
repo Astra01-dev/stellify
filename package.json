@@ -1,6 +1,6 @@
 {
   "name": "stellify",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "",
   "type": "module",
   "scripts": {
@@ -11,10 +11,14 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "tauri": "tauri",
+    "sidecars:fetch": "node scripts/fetch-sidecars.mjs",
+    "sidecars:check": "node scripts/fetch-sidecars.mjs --check",
+    "smoke:ytdlp": "node scripts/ytdlp-smoke.mjs",
+    "release:preflight": "pnpm sidecars:check && pnpm check && pnpm smoke:ytdlp",
     "website:dev": "pnpm --dir website dev",
     "website:build": "pnpm --dir website build",
     "release:sync": "node scripts/release-sync.mjs",
-    "release:build": "pnpm tauri build && node scripts/release-sync.mjs && pnpm --dir website build"
+    "release:build": "pnpm sidecars:check && pnpm tauri build && node scripts/release-sync.mjs && pnpm --dir website build"
   },
   "license": "MIT",
   "dependencies": {

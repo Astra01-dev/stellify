@@ -68,7 +68,6 @@ export function persistSettings(s: AppSettings) {
   localStorage.setItem('ytdlp_auto_clipboard', String(s.autoClipboard));
   localStorage.setItem('ytdlp_cookies_browser', s.cookiesBrowser);
   localStorage.setItem('ytdlp_cookies_file', s.cookiesFilePath);
-  localStorage.setItem('ytdlp_cookies_file', s.cookiesFilePath);
   invoke('set_max_concurrent', { max: Number(s.maxConcurrent) }).catch(() => {});
 }
 

@@ -1,4 +1,5 @@
 mod commands;
+mod engine;
 mod models;
 mod process;
 mod state;
@@ -7,7 +8,8 @@ mod utils;
 use commands::download::{cancel_task, enqueue_download, toggle_pause_task};
 use commands::inspect::{download_thumbnail_only, inspect_url};
 use commands::system::{
-    open_folder_in_explorer, put_system_to_sleep, set_max_concurrent, update_ytdlp_binary,
+    get_engine_report, open_folder_in_explorer, put_system_to_sleep, set_max_concurrent,
+    update_ytdlp_binary,
 };
 use state::QueueState;
 use tauri::menu::{Menu, MenuItem};
@@ -70,6 +72,7 @@ pub fn run() {
             set_max_concurrent,
             open_folder_in_explorer,
             update_ytdlp_binary,
+            get_engine_report,
             put_system_to_sleep
         ])
         .run(tauri::generate_context!())

@@ -87,7 +87,18 @@ fn extract_ytdlp_error_line(raw_err: &str) -> String {
 pub fn humanize_ytdlp_error(raw_err: &str) -> String {
     let lower = raw_err.to_lowercase();
 
-    if lower.contains("not a bot") || lower.contains("confirm you're not a bot") {
+    if lower.contains("page needs to be reloaded")
+        || lower.contains("player response")
+        || lower.contains("unable to extract")
+        || lower.contains("nsig")
+    {
+        "[ACTION:RETRY] YouTube a renvoyé une réponse incomplète pour cette vidéo. Stellify a essayé plusieurs clients d'extraction ; réessayez dans quelques instants, ou mettez à jour le moteur (et installez Deno ou Node.js si ce n'est pas déjà fait).".into()
+    } else if lower.contains("no supported javascript runtime")
+        || lower.contains("js runtime")
+        || lower.contains("no JS runtime")
+    {
+        "[ACTION:SETTINGS] Aucun runtime JavaScript détecté : YouTube fonctionne en mode dégradé. Installez Deno (recommandé) ou Node.js puis relancez le téléchargement.".into()
+    } else if lower.contains("not a bot") || lower.contains("confirm you're not a bot") {
         "[ACTION:SETTINGS] YouTube demande une vérification anti-bot. Importez votre propre fichier cookies.txt local dans Paramètres (ou mettez à jour le moteur yt-dlp).".into()
     } else if lower.contains("private video")
         || lower.contains("sign in to confirm your age")
@@ -101,7 +112,7 @@ pub fn humanize_ytdlp_error(raw_err: &str) -> String {
     {
         "[ACTION:SETTINGS] Windows bloque l'accès direct aux cookies du navigateur. Passez le mode cookies sur « Aucun » ou importez un fichier cookies.txt dans Paramètres.".into()
     } else if lower.contains("http error 403") || lower.contains("403: forbidden") {
-        "[ACTION:SETTINGS] Accès refusé par le serveur (403 Forbidden). Mettez à jour le moteur yt-dlp ou importez un fichier cookies.txt dans Paramètres.".into()
+        "[ACTION:RETRY] Accès refusé temporairement par le serveur (403). Réessayez avec un autre client d'extraction ; si le problème persiste, mettez à jour le moteur ou importez un fichier cookies.txt dans Paramètres.".into()
     } else if lower.contains("http error 429") || lower.contains("too many requests") {
         "Trop de requêtes envoyées à la plateforme (429). Patientez quelques minutes avant de réessayer.".into()
     } else if lower.contains("requested format is not available") {

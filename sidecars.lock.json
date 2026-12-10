@@ -1,0 +1,23 @@
+{
+  "$comment": "Binaires embarqués par Tauri (externalBin). Les empreintes sont remplies au premier fetch puis vérifiées à chaque exécution. Ne jamais committer les .exe eux-mêmes (voir .gitignore).",
+  "targetTriple": "auto",
+  "binaries": {
+    "yt-dlp": {
+      "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp.exe",
+      "sha256": "ac8abef21e2c2a6a341cff7969b05497aad40390b22beb5ab1bd1cdcf8792df5",
+      "kind": "exe"
+    },
+    "ffmpeg": {
+      "url": "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip",
+      "sha256": "3ab4a9c404504ebff6662d6a48661db952f88ee7fb7d5949a711cad7a763b2cf",
+      "kind": "zip",
+      "member": "ffmpeg.exe"
+    },
+    "deno": {
+      "url": "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip",
+      "sha256": "0c4af03c7512cd49fb3133539a75d4df13359ea4dc60fbf0029c8303ec061b88",
+      "kind": "zip",
+      "member": "deno.exe"
+    }
+  }
+}
