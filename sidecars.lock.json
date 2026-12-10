@@ -14,7 +14,7 @@
       "member": "ffmpeg.exe"
     },
     "deno": {
-      "url": "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip",
+      "url": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-pc-windows-msvc.zip",
       "sha256": "0c4af03c7512cd49fb3133539a75d4df13359ea4dc60fbf0029c8303ec061b88",
       "kind": "zip",
       "member": "deno.exe"
