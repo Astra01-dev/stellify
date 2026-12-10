@@ -10,7 +10,7 @@
 
   function parseErrorAction(raw?: string): {
     text: string;
-    action: 'settings' | 'auto_quality' | null;
+    action: 'settings' | 'auto_quality' | 'retry' | null;
   } {
     if (!raw) return { text: 'Erreur inconnue', action: null };
     if (raw.startsWith('[ACTION:SETTINGS]')) {
@@ -23,6 +23,12 @@
       return {
         text: raw.replace('[ACTION:AUTO_QUALITY]', '').trim(),
         action: 'auto_quality'
+      };
+    }
+    if (raw.startsWith('[ACTION:RETRY]')) {
+      return {
+        text: raw.replace('[ACTION:RETRY]', '').trim(),
+        action: 'retry'
       };
     }
     return { text: raw, action: null };
@@ -199,12 +205,19 @@
                       <Icon name="sparkle" size={13} />
                       <span>Qualité Auto</span>
                     </button>
+                  {:else if parsedErr?.action === 'retry'}
+                    <button class="btn-icon fix" on:click={() => onRetryTask(task, false)}>
+                      <Icon name="refresh" size={13} />
+                      <span>Réessayer (autre client)</span>
+                    </button>
                   {/if}
 
-                  <button class="btn-icon retry" on:click={() => onRetryTask(task, false)}>
-                    <Icon name="refresh" size={13} />
-                    <span>Réessayer</span>
-                  </button>
+                  {#if parsedErr?.action !== 'retry'}
+                    <button class="btn-icon retry" on:click={() => onRetryTask(task, false)}>
+                      <Icon name="refresh" size={13} />
+                      <span>Réessayer</span>
+                    </button>
+                  {/if}
 
                   {#if task.status === 'error'}
                     <button

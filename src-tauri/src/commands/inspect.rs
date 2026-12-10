@@ -1,26 +1,122 @@
+use crate::commands::engine_search_dirs;
+use crate::engine::{self, Attempt};
 use crate::models::{InspectResult, PlaylistEntry};
 use crate::utils::{format_duration_secs, humanize_ytdlp_error, validate_local_cookies_file};
 use serde_json::Value;
 use tauri::AppHandle;
 use tauri_plugin_shell::ShellExt;
 
+/// Ajoute l'authentification et le profil d'extraction a une invocation yt-dlp.
 fn apply_auth_and_client_args(
     args: &mut Vec<String>,
     cookies_browser: &str,
     cookies_file_path: &str,
+    attempt: &Attempt,
+    app: &AppHandle,
 ) -> Result<(), String> {
-    if let Some(valid_file) = validate_local_cookies_file(cookies_file_path)? {
-        args.extend(["--cookies".into(), valid_file]);
-    } else if !cookies_browser.trim().is_empty() && cookies_browser != "none" {
-        args.extend(["--cookies-from-browser".into(), cookies_browser.trim().to_string()]);
-    } else {
-        // Mode public sécurisé sans cookies : contourne les blocages web standards sur YouTube
+    if attempt.use_cookies {
+        if let Some(valid_file) = validate_local_cookies_file(cookies_file_path)? {
+            args.extend(["--cookies".into(), valid_file]);
+        } else if !cookies_browser.trim().is_empty() && cookies_browser != "none" {
+            args.extend([
+                "--cookies-from-browser".into(),
+                cookies_browser.trim().to_string(),
+            ]);
+        }
+    }
+
+    if let Some(extractor_args) = attempt.extractor_args {
+        args.extend(["--extractor-args".into(), extractor_args.into()]);
+    }
+
+    let search_dirs = engine_search_dirs(app);
+    if let Some(runtime) = engine::resolve_js_runtime(&search_dirs) {
+        args.extend(runtime.args());
+    }
+    if let Some(ffmpeg) = engine::resolve_ffmpeg(&search_dirs) {
         args.extend([
-            "--extractor-args".into(),
-            "youtube:player_client=tv,web_safari,android".into(),
+            "--ffmpeg-location".into(),
+            ffmpeg.to_string_lossy().to_string(),
         ]);
     }
+
     Ok(())
+}
+
+/// Sortie brute de yt-dlp, indépendante du type exposé par le plugin shell.
+struct ShellOutput {
+    status: tauri_plugin_shell::process::ExitStatus,
+    stdout: Vec<u8>,
+    stderr: Vec<u8>,
+}
+
+/// Execute yt-dlp avec repli automatique sur un profil d'extraction alternatif.
+async fn run_with_fallback(
+    app: &AppHandle,
+    base_args: Vec<String>,
+    url: &str,
+    cookies_browser: &str,
+    cookies_file_path: &str,
+) -> Result<ShellOutput, String> {
+    let attempts = engine::attempts_for(url);
+    let total = attempts.len();
+    let mut best_error: Option<(usize, String)> = None;
+
+    for (index, attempt) in attempts.iter().enumerate() {
+        let mut args = base_args.clone();
+        apply_auth_and_client_args(
+            &mut args,
+            cookies_browser,
+            cookies_file_path,
+            attempt,
+            app,
+        )?;
+        args.push(url.to_string());
+
+        let engine_choice = engine::resolve_engine(&engine_search_dirs(app));
+        let command = if engine_choice.is_sidecar() {
+            app.shell().sidecar("yt-dlp")
+        } else {
+            Ok(app.shell().command("yt-dlp"))
+        }
+        .map_err(|e| humanize_ytdlp_error(&e.to_string()))?;
+
+        let output = command
+            .args(args)
+            .output()
+            .await
+            .map_err(|e| humanize_ytdlp_error(&e.to_string()))?;
+        let output = ShellOutput {
+            status: output.status,
+            stdout: output.stdout,
+            stderr: output.stderr,
+        };
+
+        if output.status.success() {
+            return Ok(output);
+        }
+
+        let err_str = String::from_utf8_lossy(&output.stderr).to_string();
+        let friendly = humanize_ytdlp_error(&err_str);
+        let score = engine::error_informative_score(&err_str);
+        if best_error
+            .as_ref()
+            .map(|(best, _)| score > *best)
+            .unwrap_or(true)
+        {
+            best_error = Some((score, friendly));
+        }
+
+        if !engine::is_retryable_error(&err_str) || index + 1 == total {
+            break;
+        }
+
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+
+    Err(best_error
+        .map(|(_, message)| message)
+        .unwrap_or_else(|| "Impossible d'inspecter ce lien.".to_string()))
 }
 
 #[tauri::command]
@@ -30,28 +126,21 @@ pub async fn inspect_url(
     cookies_browser: String,
     cookies_file_path: String,
 ) -> Result<InspectResult, String> {
-    let mut args: Vec<String> = vec![
+    let base_args: Vec<String> = vec![
         "--dump-single-json".into(),
         "--flat-playlist".into(),
-        "--no-warnings".into(),
+        "--extractor-retries".into(),
+        "2".into(),
     ];
 
-    apply_auth_and_client_args(&mut args, &cookies_browser, &cookies_file_path)?;
-    args.push(url.clone());
-
-    let output = app
-        .shell()
-        .sidecar("yt-dlp")
-        .map_err(|e| e.to_string())?
-        .args(args)
-        .output()
-        .await
-        .map_err(|e| humanize_ytdlp_error(&e.to_string()))?;
-
-    if !output.status.success() {
-        let err_str = String::from_utf8_lossy(&output.stderr);
-        return Err(humanize_ytdlp_error(&err_str));
-    }
+    let output = run_with_fallback(
+        &app,
+        base_args,
+        &url,
+        &cookies_browser,
+        &cookies_file_path,
+    )
+    .await?;
 
     let raw = String::from_utf8_lossy(&output.stdout);
     let json: Value = serde_json::from_str(&raw)
@@ -175,7 +264,7 @@ pub async fn download_thumbnail_only(
     cookies_file_path: String,
 ) -> Result<String, String> {
     let output_template = format!("{}/%(title)s (Miniature).%(ext)s", output_dir);
-    let mut args: Vec<String> = vec![
+    let base_args: Vec<String> = vec![
         "--no-playlist".into(),
         "--skip-download".into(),
         "--write-thumbnail".into(),
@@ -186,22 +275,14 @@ pub async fn download_thumbnail_only(
         output_template,
     ];
 
-    apply_auth_and_client_args(&mut args, &cookies_browser, &cookies_file_path)?;
-    args.push(url);
-
-    let output = app
-        .shell()
-        .sidecar("yt-dlp")
-        .map_err(|e| e.to_string())?
-        .args(args)
-        .output()
-        .await
-        .map_err(|e| humanize_ytdlp_error(&e.to_string()))?;
-
-    if !output.status.success() {
-        let err_str = String::from_utf8_lossy(&output.stderr);
-        return Err(humanize_ytdlp_error(&err_str));
-    }
+    run_with_fallback(
+        &app,
+        base_args,
+        &url,
+        &cookies_browser,
+        &cookies_file_path,
+    )
+    .await?;
 
     Ok("Miniature enregistrée avec succès !".into())
 }

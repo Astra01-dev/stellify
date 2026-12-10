@@ -1,14 +1,25 @@
 {
   "appName": "Stellify",
   "tagline": "Extraction média haute vitesse • Multi-plateforme & Audio HD",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "releaseDate": "2026-12-10",
   "platform": "Windows 10 / 11 (64-bit)",
-  "fileName": "Stellify_0.1.0_x64-setup.exe",
-  "downloadUrl": "https://github.com/Astra01-dev/stellify/releases/download/v0.1.0/Stellify_0.1.0_x64-setup.exe",
-  "fileSizeMB": "85.2 Mo",
-  "sha256": "f9678bcd9ef287b0f812e2274144a19a67a10410aa811d2b4dad356305c1e481",
+  "fileName": "Stellify_0.1.1_x64-setup.exe",
+  "downloadUrl": "https://github.com/Astra01-dev/stellify/releases/download/v0.1.1/Stellify_0.1.1_x64-setup.exe",
+  "fileSizeMB": "115.2 Mo",
+  "sha256": "26a64ccfe8e101a5c4d464b7c18c9b51c879ee0741abbfbc7aa206186da766cf",
   "changelog": [
+    {
+      "version": "0.1.1",
+      "date": "2026-12-10",
+      "title": "Mise à jour Stellify v0.1.1",
+      "highlights": [
+        "Extraction YouTube fiabilisée : runtime JavaScript Deno embarqué et repli automatique sur plusieurs clients d'extraction (visionos, tv_samsung, android, iOS)",
+        "Nouvelles tentatives automatiques sur les erreurs transitoires (403, réponse player incomplète, format indisponible)",
+        "Diagnostic moteur dans les Réglages : versions yt-dlp / FFmpeg / runtime JS, source du binaire et rapport copiable sans cookies",
+        "Messages d'erreur plus clairs avec bouton « Réessayer (autre client) » et mise à jour du moteur durcie"
+      ]
+    },
     {
       "version": "0.1.0",
       "date": "2026-12-10",
@@ -23,5 +34,5 @@
       ]
     }
   ],
-  "githubReleaseUrl": "https://github.com/Astra01-dev/stellify/releases/download/v0.1.0/Stellify_0.1.0_x64-setup.exe"
+  "githubReleaseUrl": "https://github.com/Astra01-dev/stellify/releases/download/v0.1.1/Stellify_0.1.1_x64-setup.exe"
 }

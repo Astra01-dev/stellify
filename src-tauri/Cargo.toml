@@ -1,6 +1,6 @@
 [package]
 name = "ytp-dlp-app"
-version = "0.1.0"
+version = "0.1.1"
 description = "Stellify - Moteur media parallele multi-plateforme"
 authors = ["Tanko"]
 edition = "2021"

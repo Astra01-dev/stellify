@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
   import { open } from '@tauri-apps/plugin-dialog';
+  import { onMount } from 'svelte';
   import Icon from '../Icon.svelte';
   import {
     applyTheme,
@@ -11,10 +12,55 @@
   } from '../stores/appState';
   import { CATPPUCCIN_THEMES } from '../themes';
 
+  interface EngineReport {
+    engineSource: string;
+    ytdlpVersion: string;
+    ffmpegVersion: string;
+    jsRuntime: string;
+    appVersion: string;
+    platform: string;
+  }
+
   let isUpdatingEngine = false;
+  let engineReport: EngineReport | null = null;
+  let isRefreshingReport = false;
+
+  onMount(refreshEngineReport);
 
   function save() {
     persistSettings($settings);
+  }
+
+  async function refreshEngineReport() {
+    isRefreshingReport = true;
+    try {
+      engineReport = await invoke<EngineReport>('get_engine_report');
+    } catch {
+      engineReport = null;
+    } finally {
+      isRefreshingReport = false;
+    }
+  }
+
+  async function copyDiagnostic() {
+    if (!engineReport) {
+      showToast('Diagnostic indisponible pour le moment.', 'error');
+      return;
+    }
+    const report = engineReport;
+    const text = [
+      `Stellify ${report.appVersion} — ${report.platform}`,
+      `Moteur yt-dlp : ${report.ytdlpVersion}`,
+      `Source du binaire : ${report.engineSource}`,
+      `FFmpeg : ${report.ffmpegVersion}`,
+      `Runtime JavaScript : ${report.jsRuntime}`
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Diagnostic moteur copié (sans cookies).', 'success');
+    } catch {
+      showToast('Impossible de copier le diagnostic.', 'error');
+    }
   }
 
   async function selectCookiesFile() {
@@ -38,6 +84,7 @@
     try {
       const res = await invoke<string>('update_ytdlp_binary');
       showToast(res, 'success');
+      await refreshEngineReport();
     } catch (err) {
       showToast(String(err), 'error');
     } finally {
@@ -162,6 +209,45 @@
     </button>
   </div>
 
+  <div class="engine-box">
+    <div class="engine-head">
+      <span class="engine-title">
+        <Icon name="bolt" size={13} />
+        <span>Diagnostic moteur</span>
+      </span>
+      <div class="engine-actions">
+        <button class="btn-chip" on:click={refreshEngineReport} disabled={isRefreshingReport}>
+          <Icon name="refresh" size={12} />
+          <span>{isRefreshingReport ? 'Lecture...' : 'Actualiser'}</span>
+        </button>
+        <button class="btn-chip" on:click={copyDiagnostic} disabled={!engineReport}>
+          <Icon name="copy" size={12} />
+          <span>Copier le diagnostic</span>
+        </button>
+      </div>
+    </div>
+
+    {#if engineReport}
+      <div class="engine-grid">
+        <span class="engine-key">yt-dlp</span>
+        <span class="engine-val">{engineReport.ytdlpVersion}</span>
+        <span class="engine-key">FFmpeg</span>
+        <span class="engine-val">{engineReport.ffmpegVersion}</span>
+        <span class="engine-key">Runtime JS</span>
+        <span class="engine-val">{engineReport.jsRuntime}</span>
+        <span class="engine-key">Binaire</span>
+        <span class="engine-val">{engineReport.engineSource}</span>
+      </div>
+      {#if engineReport.jsRuntime.startsWith('absent')}
+        <p class="engine-warn">
+          Compatibilité YouTube réduite : installez Deno (recommandé) ou Node.js.
+        </p>
+      {/if}
+    {:else}
+      <p class="engine-warn">Diagnostic indisponible pour le moment.</p>
+    {/if}
+  </div>
+
   <div class="divider"></div>
 
   <div class="inline-title">
@@ -219,6 +305,62 @@
     border: 1px solid var(--ctp-surface0);
     padding: 8px 11px;
     border-radius: 9px;
+  }
+
+  .engine-box {
+    background: var(--ctp-crust);
+    border: 1px solid var(--ctp-surface0);
+    border-radius: 12px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .engine-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .engine-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.79rem;
+    font-weight: 700;
+    color: var(--ctp-subtext1);
+  }
+
+  .engine-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .engine-grid {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 4px 12px;
+    font-size: 0.76rem;
+  }
+
+  .engine-key {
+    color: var(--ctp-subtext0);
+    font-weight: 600;
+  }
+
+  .engine-val {
+    color: var(--ctp-text);
+    word-break: break-all;
+    font-family: ui-monospace, 'Cascadia Code', monospace;
+  }
+
+  .engine-warn {
+    font-size: 0.74rem;
+    color: var(--ctp-peach);
   }
 
   .theme-grid {
