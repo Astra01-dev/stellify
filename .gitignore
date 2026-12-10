@@ -9,6 +9,10 @@ node_modules
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 ./scaffold.mjs
+# Mémoire locale : index/caches générés (les fiches Obsidian restent versionnées)
+.memory/cache/
+.memory/graph/
+.memory/obsidian/.obsidian/
 # Sécurité : ne jamais commiter de cookies personnels
 *cookies*.txt
 cookies.txt
