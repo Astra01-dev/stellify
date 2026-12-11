@@ -4,8 +4,8 @@ use crate::models::{DownloadRequest, TaskUpdatePayload};
 use crate::process::suspend_or_resume_process;
 use crate::state::{ActiveTask, QueueState};
 use crate::utils::{
-    cleanup_partial_files, humanize_ytdlp_error, is_ffmpeg_merge_failure, resolve_target_dir,
-    validate_local_cookies_file,
+    cleanup_partial_files, humanize_ytdlp_error, is_ffmpeg_merge_failure, is_ffmpeg_missing,
+    resolve_target_dir, validate_local_cookies_file,
 };
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -72,22 +72,7 @@ fn video_sort_spec(codec_pref: &str, container: &str) -> Option<&'static str> {
     }
 }
 
-fn build_ytdlp_args(
-    req: &DownloadRequest,
-    final_dir: &str,
-    cache_str: &str,
-    valid_cookies_file: Option<String>,
-    attempt: &Attempt,
-    tools: &Toolchain,
-    container_override: Option<&str>,
-) -> Vec<String> {
-    let format_arg = match req.quality.as_str() {
-        "audio" => "bestaudio/best".to_string(),
-        "worst" => "worstvideo+worstaudio/worst".to_string(),
-        "best" => "bv*+ba/b".to_string(),
-        q => format!("bv*[height<={q}]+ba/b[height<={q}]/bv*+ba/b"),
-    };
-
+fn output_template(req: &DownloadRequest, final_dir: &str) -> String {
     let quality_tag = match req.quality.as_str() {
         "best" => "Auto".to_string(),
         "worst" => "Eco".to_string(),
@@ -101,13 +86,22 @@ fn build_ytdlp_args(
         req.filename_template.trim().to_string()
     };
     let resolved_tpl = base_tpl.replace("%(quality)s", &quality_tag);
-    let output_template = format!("{}/{}.%(ext)s", final_dir, resolved_tpl);
+    format!("{}/{}.%(ext)s", final_dir, resolved_tpl)
+}
 
-    let mut args: Vec<String> = vec![
-        "-f".into(),
-        format_arg,
+/// Arguments communs a toutes les tentatives (sortie, reprise, cookies...).
+fn push_common_args(
+    args: &mut Vec<String>,
+    req: &DownloadRequest,
+    final_dir: &str,
+    cache_str: &str,
+    valid_cookies_file: Option<String>,
+    attempt: &Attempt,
+    tools: &Toolchain,
+) {
+    args.extend([
         "-o".into(),
-        output_template,
+        output_template(req, final_dir),
         "--no-playlist".into(),
         "--continue".into(),
         "--extractor-retries".into(),
@@ -121,13 +115,12 @@ fn build_ytdlp_args(
         "--cache-dir".into(),
         cache_str.to_string(),
         "--windows-filenames".into(),
-        "--embed-metadata".into(),
         "--newline".into(),
         "--print".into(),
         "after_move:FINALPATH:%(filepath)s".into(),
         "--progress-template".into(),
         "PROGRESS:%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s".into(),
-    ];
+    ]);
 
     // Runtime JavaScript : indispensable a l'extracteur YouTube moderne.
     if let Some(runtime) = &tools.js_runtime {
@@ -154,6 +147,40 @@ fn build_ytdlp_args(
     if let Some(extractor_args) = attempt.extractor_args {
         args.extend(["--extractor-args".into(), extractor_args.into()]);
     }
+
+    if !req.rate_limit.trim().is_empty() {
+        args.extend(["--limit-rate".into(), req.rate_limit.trim().to_string()]);
+    }
+}
+
+fn build_ytdlp_args(
+    req: &DownloadRequest,
+    final_dir: &str,
+    cache_str: &str,
+    valid_cookies_file: Option<String>,
+    attempt: &Attempt,
+    tools: &Toolchain,
+    container_override: Option<&str>,
+) -> Vec<String> {
+    let format_arg = match req.quality.as_str() {
+        "audio" => "bestaudio/best".to_string(),
+        "worst" => "worstvideo+worstaudio/worst".to_string(),
+        "best" => "bv*+ba/b".to_string(),
+        q => format!("bv*[height<={q}]+ba/b[height<={q}]/bv*+ba/b"),
+    };
+
+    let mut args: Vec<String> = vec!["-f".into(), format_arg];
+    push_common_args(
+        &mut args,
+        req,
+        final_dir,
+        cache_str,
+        valid_cookies_file,
+        attempt,
+        tools,
+    );
+
+    args.push("--embed-metadata".into());
 
     if req.quality != "audio" {
         let container = container_override
@@ -236,6 +263,37 @@ fn build_ytdlp_args(
         args.extend(["--limit-rate".into(), req.rate_limit.trim().to_string()]);
     }
 
+    args.push(req.url.clone());
+    args
+}
+
+/// Dernier recours quand FFmpeg est absent/bloque ou que l'assemblage echoue
+/// malgre le repli MKV : on recupere un fichier deja muxe, sans aucun
+/// post-traitement (ni fusion, ni sous-titres, ni metadonnees, ni decoupe).
+fn build_basic_args(
+    req: &DownloadRequest,
+    final_dir: &str,
+    cache_str: &str,
+    valid_cookies_file: Option<String>,
+    attempt: &Attempt,
+    tools: &Toolchain,
+) -> Vec<String> {
+    let format_arg = if req.quality == "audio" {
+        "bestaudio[ext=m4a]/bestaudio/best"
+    } else {
+        "best[ext=mp4]/best[ext=webm]/best"
+    };
+
+    let mut args: Vec<String> = vec!["-f".into(), format_arg.to_string()];
+    push_common_args(
+        &mut args,
+        req,
+        final_dir,
+        cache_str,
+        valid_cookies_file,
+        attempt,
+        tools,
+    );
     args.push(req.url.clone());
     args
 }
@@ -423,6 +481,27 @@ pub async fn enqueue_download(
 
     let final_dir = resolve_target_dir(&req.output_dir, &req.playlist_subfolder);
 
+    // Le dossier choisi peut avoir ete supprime/deplace entre deux sessions :
+    // on le recree au lieu de laisser yt-dlp echouer a l'ecriture.
+    if let Err(err) = std::fs::create_dir_all(&final_dir) {
+        let message = format!(
+            "[ACTION:SETTINGS] Impossible de préparer le dossier de destination « {} » : {}. \
+             Choisissez un dossier accessible dans les réglages, puis réessayez.",
+            final_dir, err
+        );
+        emit_update(
+            &app,
+            &req.id,
+            "error",
+            0.0,
+            "-",
+            "-",
+            Some(message.clone()),
+            None,
+        );
+        return Err(message);
+    }
+
     {
         let mut tasks = state.tasks.lock().await;
         tasks.insert(
@@ -459,6 +538,7 @@ pub async fn enqueue_download(
         .path()
         .app_cache_dir()
         .unwrap_or_else(|_| Path::new(&final_dir).to_path_buf());
+    let _ = std::fs::create_dir_all(&cache_dir);
     let cache_str = cache_dir.to_string_lossy().to_string();
 
     let engine_choice = engine::resolve_engine(&tool_search_dirs(&app));
@@ -485,6 +565,7 @@ pub async fn enqueue_download(
     let attempts = engine::attempts_for(&req.url);
     let total = attempts.len();
     let mut best_error: Option<(usize, String, String)> = None;
+    let mut ffmpeg_fallback_hint = false;
 
     for (index, attempt) in attempts.iter().enumerate() {
         if task_should_stop(&state, &req.id).await {
@@ -553,6 +634,9 @@ pub async fn enqueue_download(
                 raw,
                 retryable,
             } => {
+                ffmpeg_fallback_hint = ffmpeg_fallback_hint
+                    || is_ffmpeg_missing(&raw)
+                    || is_ffmpeg_merge_failure(&raw);
                 let score = engine::error_informative_score(&raw);
                 best_error = keep_better_error(best_error, score, friendly, raw);
                 if !retryable || index + 1 == total {
@@ -600,6 +684,67 @@ pub async fn enqueue_download(
             &tools,
             Some("mkv"),
         );
+
+        match run_attempt(&app, &state, &req, &engine_choice, args).await {
+            AttemptResult::Completed(file_path) => {
+                state.tasks.lock().await.remove(&req.id);
+                emit_update(
+                    &app,
+                    &req.id,
+                    "completed",
+                    100.0,
+                    "-",
+                    "00:00",
+                    None,
+                    file_path,
+                );
+                return Ok(());
+            }
+            AttemptResult::Cancelled => {
+                state.tasks.lock().await.remove(&req.id);
+                cleanup_partial_files(&final_dir);
+                emit_update(&app, &req.id, "cancelled", 0.0, "-", "-", None, None);
+                return Ok(());
+            }
+            AttemptResult::Failed { friendly, raw, .. } => {
+                ffmpeg_fallback_hint = ffmpeg_fallback_hint
+                    || is_ffmpeg_missing(&raw)
+                    || is_ffmpeg_merge_failure(&raw);
+                let score = engine::error_informative_score(&raw);
+                best_error = keep_better_error(best_error, score, friendly, raw);
+            }
+            AttemptResult::SpawnFailed(err) => {
+                let friendly = humanize_ytdlp_error(&err);
+                let score = engine::error_informative_score(&err);
+                best_error = keep_better_error(best_error, score, friendly, err);
+            }
+        }
+    }
+
+    // Dernier recours : FFmpeg absent/bloque, ou assemblage impossible meme en
+    // MKV. On recupere un fichier deja muxe (ou l'audio d'origine) sans aucun
+    // post-traitement, pour ne pas laisser l'utilisateur sans fichier.
+    let needs_basic_fallback = ffmpeg_fallback_hint;
+
+    if needs_basic_fallback {
+        emit_update(
+            &app,
+            &req.id,
+            "downloading",
+            0.0,
+            "Téléchargement simplifié (sans assemblage)...",
+            "-",
+            None,
+            None,
+        );
+
+        let basic_attempt = &attempts[0];
+        let cookies = if basic_attempt.use_cookies {
+            valid_cookies_file.clone()
+        } else {
+            None
+        };
+        let args = build_basic_args(&req, &final_dir, &cache_str, cookies, basic_attempt, &tools);
 
         match run_attempt(&app, &state, &req, &engine_choice, args).await {
             AttemptResult::Completed(file_path) => {
@@ -735,7 +880,34 @@ pub async fn cancel_task(
 
 #[cfg(test)]
 mod tests {
-    use super::video_sort_spec;
+    use super::{build_basic_args, video_sort_spec, Toolchain};
+    use crate::engine::Attempt;
+    use crate::models::DownloadRequest;
+
+    fn sample_request(quality: &str) -> DownloadRequest {
+        DownloadRequest {
+            id: "test".into(),
+            url: "https://example.com/video".into(),
+            quality: quality.into(),
+            container: "mp4".into(),
+            codec_pref: "modern".into(),
+            rate_limit: String::new(),
+            output_dir: "C:\\out".into(),
+            playlist_subfolder: None,
+            audio_format: "mp3".into(),
+            audio_bitrate: "192K".into(),
+            embed_subtitles: true,
+            subtitle_lang: "fr".into(),
+            sponsorblock: true,
+            embed_chapters: true,
+            split_chapters: true,
+            clip_start: "00:10".into(),
+            clip_end: "00:20".into(),
+            filename_template: String::new(),
+            cookies_browser: String::new(),
+            cookies_file_path: String::new(),
+        }
+    }
 
     #[test]
     fn mp4_sorting_avoids_vp9_and_opus() {
@@ -760,5 +932,28 @@ mod tests {
         let sort = video_sort_spec("modern", "mkv").unwrap();
         assert!(sort.contains("av01"), "{sort}");
         assert!(sort.contains("acodec:opus"), "{sort}");
+    }
+
+    #[test]
+    fn basic_fallback_avoids_every_ffmpeg_step() {
+        let req = sample_request("720");
+        let attempt = Attempt {
+            label: "test",
+            extractor_args: None,
+            use_cookies: false,
+        };
+        let tools = Toolchain {
+            js_runtime: None,
+            ffmpeg: None,
+        };
+        let args = build_basic_args(&req, "C:\\out", "C:\\cache", None, &attempt, &tools);
+        let joined = args.join(" ");
+
+        assert!(joined.contains("best[ext=mp4]"), "{joined}");
+        assert!(!joined.contains("--merge-output-format"), "{joined}");
+        assert!(!joined.contains("--embed-metadata"), "{joined}");
+        assert!(!joined.contains("--embed-subs"), "{joined}");
+        assert!(!joined.contains("--sponsorblock-remove"), "{joined}");
+        assert!(!joined.contains("--download-sections"), "{joined}");
     }
 }
