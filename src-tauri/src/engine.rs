@@ -113,7 +113,12 @@ pub fn error_informative_score(raw_stderr: &str) -> usize {
     if lower.contains("error:") {
         score += 20;
     }
-    score + RETRYABLE_PATTERNS.iter().filter(|p| lower.contains(*p)).count() * 5
+    score
+        + RETRYABLE_PATTERNS
+            .iter()
+            .filter(|p| lower.contains(*p))
+            .count()
+            * 5
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -172,13 +177,20 @@ fn exe_name(stem: &str) -> String {
     }
 }
 
+/// Un binaire present mais vide (telechargement interrompu, quarantaine
+/// antivirus, copie incomplete) est inutilisable : on l'ignore pour continuer
+/// la recherche au lieu de produire un echec incomprehensible plus tard.
+fn is_usable_binary(path: &Path) -> bool {
+    path.is_file() && path.metadata().map(|meta| meta.len() > 0).unwrap_or(false)
+}
+
 /// Cherche un executable dans le PATH.
 pub fn find_in_path(stem: &str) -> Option<PathBuf> {
     let file = exe_name(stem);
     let path_var = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&path_var) {
         let candidate = dir.join(&file);
-        if candidate.is_file() {
+        if is_usable_binary(&candidate) {
             return Some(candidate);
         }
     }
@@ -217,7 +229,7 @@ pub fn resolve_js_runtime(search_dirs: &[PathBuf]) -> Option<JsRuntime> {
     for stem_and_kind in [("deno", "deno"), ("node", "node")] {
         for dir in &dirs {
             let candidate = dir.join(exe_name(stem_and_kind.0));
-            if candidate.is_file() {
+            if is_usable_binary(&candidate) {
                 return Some(JsRuntime {
                     kind: stem_and_kind.1,
                     path: candidate,
@@ -232,7 +244,7 @@ pub fn resolve_js_runtime(search_dirs: &[PathBuf]) -> Option<JsRuntime> {
 pub fn resolve_ffmpeg(search_dirs: &[PathBuf]) -> Option<PathBuf> {
     for dir in search_dirs {
         let candidate = dir.join(exe_name("ffmpeg"));
-        if candidate.is_file() {
+        if is_usable_binary(&candidate) {
             return Some(candidate);
         }
     }
@@ -246,7 +258,7 @@ pub fn resolve_ffmpeg(search_dirs: &[PathBuf]) -> Option<PathBuf> {
 pub fn resolve_engine(search_dirs: &[PathBuf]) -> Engine {
     for dir in search_dirs {
         let candidate = dir.join(exe_name("yt-dlp"));
-        if candidate.is_file() {
+        if is_usable_binary(&candidate) {
             return Engine {
                 source: EngineSource::Sidecar,
                 path: Some(candidate),
@@ -283,7 +295,9 @@ mod tests {
 
     #[test]
     fn detects_youtube_hosts() {
-        assert!(is_youtube_url("https://www.youtube.com/watch?v=mXL0la2yYrY"));
+        assert!(is_youtube_url(
+            "https://www.youtube.com/watch?v=mXL0la2yYrY"
+        ));
         assert!(is_youtube_url("https://youtu.be/mXL0la2yYrY?t=4"));
         assert!(is_youtube_url("https://music.youtube.com/watch?v=abc"));
         assert!(is_youtube_url("https://www.youtube-nocookie.com/embed/abc"));

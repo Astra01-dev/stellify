@@ -1,14 +1,26 @@
 {
   "appName": "Stellify",
   "tagline": "Extraction média haute vitesse • Multi-plateforme & Audio HD",
-  "version": "0.1.2",
-  "releaseDate": "2026-12-10",
+  "version": "0.1.3",
+  "releaseDate": "2026-12-11",
   "platform": "Windows 10 / 11 (64-bit)",
-  "fileName": "Stellify_0.1.2_x64-setup.exe",
-  "downloadUrl": "https://github.com/Astra01-dev/stellify/releases/download/v0.1.2/Stellify_0.1.2_x64-setup.exe",
+  "fileName": "Stellify_0.1.3_x64-setup.exe",
+  "downloadUrl": "https://github.com/Astra01-dev/stellify/releases/download/v0.1.3/Stellify_0.1.3_x64-setup.exe",
   "fileSizeMB": "115.2 Mo",
-  "sha256": "212d4af3ec84720d759030902a23e1fadbaf002e6bd836ea99daa67b1232690d",
+  "sha256": "2ea4dc37c75bc146106cf18372849bb54ab3b94b4ae2e3dec991b5b387a471d3",
   "changelog": [
+    {
+      "version": "0.1.3",
+      "date": "2026-12-11",
+      "title": "Mise à jour Stellify v0.1.3",
+      "highlights": [
+        "Correctif : les téléchargements ne s'arrêtent plus sur une erreur d'assemblage image + son (nouvel essai automatique dans un autre format)",
+        "Correctif : si l'outil d'assemblage est absent ou bloqué, la vidéo est quand même téléchargée dans un format simple",
+        "Les messages d'erreur indiquent maintenant la vraie cause du problème",
+        "Compatibilité améliorée des formats vidéo selon le conteneur choisi",
+        "Le dossier de destination est recréé automatiquement s'il a été supprimé"
+      ]
+    },
     {
       "version": "0.1.2",
       "date": "2026-12-10",
@@ -45,5 +57,5 @@
       ]
     }
   ],
-  "githubReleaseUrl": "https://github.com/Astra01-dev/stellify/releases/download/v0.1.2/Stellify_0.1.2_x64-setup.exe"
+  "githubReleaseUrl": "https://github.com/Astra01-dev/stellify/releases/download/v0.1.3/Stellify_0.1.3_x64-setup.exe"
 }
