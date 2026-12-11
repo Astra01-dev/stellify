@@ -31,7 +31,7 @@ pub struct InspectResult {
     pub entries: Vec<PlaylistEntry>,
 }
 
-#[derive(serde::Deserialize)]
+#[derive(Clone, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadRequest {
     pub id: String,

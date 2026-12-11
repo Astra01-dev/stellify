@@ -126,17 +126,17 @@ import release from '../data/release.json';
   function refreshDonation() {
     if (!donInput || !donBtn || !donHint) return;
     const amount = donAmount();
-    const valid = amount >= 1;
-    donBtn.href = `${WAVE_BASE}?amount=${valid ? amount : 1}`;
+    const valid = amount >= 100;
+    donBtn.href = `${WAVE_BASE}?amount=${valid ? amount : 100}`;
     donHint.textContent = valid
       ? `Don de ${amount} FCFA via Wave.`
-      : 'Indiquez un montant supérieur à 0 FCFA.';
+      : 'Indiquez un montant d’au moins 100 FCFA.';
     donHint.classList.toggle('invalid', !valid);
   }
 
   donInput?.addEventListener('input', refreshDonation);
   donBtn?.addEventListener('click', (event) => {
-    if (donAmount() < 1) {
+    if (donAmount() < 100) {
       event.preventDefault();
       refreshDonation();
     }

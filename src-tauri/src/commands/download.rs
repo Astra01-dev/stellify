@@ -4,7 +4,8 @@ use crate::models::{DownloadRequest, TaskUpdatePayload};
 use crate::process::suspend_or_resume_process;
 use crate::state::{ActiveTask, QueueState};
 use crate::utils::{
-    cleanup_partial_files, humanize_ytdlp_error, resolve_target_dir, validate_local_cookies_file,
+    cleanup_partial_files, humanize_ytdlp_error, is_ffmpeg_merge_failure, resolve_target_dir,
+    validate_local_cookies_file,
 };
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -57,6 +58,20 @@ fn emit_update(
     );
 }
 
+/// Tri des formats aligne sur le conteneur : un MP4 ne doit pas preferer
+/// VP9/Opus (mauvais pour la compatibilite et certains builds FFmpeg), et un
+/// WebM ne doit pas preferer H.264/AAC (non supportes par le conteneur).
+fn video_sort_spec(codec_pref: &str, container: &str) -> Option<&'static str> {
+    match (codec_pref, container) {
+        ("modern", "mp4") => Some("vcodec:av01:h264,res,acodec:m4a"),
+        ("modern", "webm") => Some("vcodec:vp9:av01,res,acodec:opus"),
+        ("modern", "mkv") => Some("vcodec:av01:vp9:h264,res,acodec:opus:m4a"),
+        ("compat", "webm") => Some("vcodec:vp9:av01,res,acodec:opus"),
+        ("compat", _) => Some("vcodec:h264,res,acodec:m4a"),
+        _ => None,
+    }
+}
+
 fn build_ytdlp_args(
     req: &DownloadRequest,
     final_dir: &str,
@@ -64,6 +79,7 @@ fn build_ytdlp_args(
     valid_cookies_file: Option<String>,
     attempt: &Attempt,
     tools: &Toolchain,
+    container_override: Option<&str>,
 ) -> Vec<String> {
     let format_arg = match req.quality.as_str() {
         "audio" => "bestaudio/best".to_string(),
@@ -140,20 +156,21 @@ fn build_ytdlp_args(
     }
 
     if req.quality != "audio" {
-        if req.codec_pref == "modern" {
-            args.extend([
-                "-S".into(),
-                "vcodec:av01:vp9:h264,res,acodec:opus:m4a".into(),
-            ]);
-        } else if req.codec_pref == "compat" {
-            args.extend(["-S".into(), "vcodec:h264,res,acodec:m4a".into()]);
+        let container = container_override
+            .filter(|c| ["mp4", "mkv", "webm"].contains(c))
+            .map(str::to_string)
+            .unwrap_or_else(|| {
+                if ["mp4", "mkv", "webm"].contains(&req.container.as_str()) {
+                    req.container.clone()
+                } else {
+                    "mp4".into()
+                }
+            });
+
+        if let Some(sort) = video_sort_spec(&req.codec_pref, &container) {
+            args.extend(["-S".into(), sort.into()]);
         }
 
-        let container = if ["mp4", "mkv", "webm"].contains(&req.container.as_str()) {
-            req.container.clone()
-        } else {
-            "mp4".into()
-        };
         args.extend(["--merge-output-format".into(), container]);
 
         if req.embed_subtitles {
@@ -336,16 +353,7 @@ async fn run_attempt(
                     || line.contains("[EmbedThumbnail]")
                     || line.contains("[SplitChapters]")
                 {
-                    emit_update(
-                        app,
-                        &req.id,
-                        "processing",
-                        100.0,
-                        "-",
-                        "00:00",
-                        None,
-                        None,
-                    );
+                    emit_update(app, &req.id, "processing", 100.0, "-", "00:00", None, None);
                 }
             }
             CommandEvent::Stderr(err_bytes) => {
@@ -476,22 +484,13 @@ pub async fn enqueue_download(
 
     let attempts = engine::attempts_for(&req.url);
     let total = attempts.len();
-    let mut best_error: Option<(usize, String)> = None;
+    let mut best_error: Option<(usize, String, String)> = None;
 
     for (index, attempt) in attempts.iter().enumerate() {
         if task_should_stop(&state, &req.id).await {
             state.tasks.lock().await.remove(&req.id);
             cleanup_partial_files(&final_dir);
-            emit_update(
-                &app,
-                &req.id,
-                "cancelled",
-                0.0,
-                "-",
-                "-",
-                None,
-                None,
-            );
+            emit_update(&app, &req.id, "cancelled", 0.0, "-", "-", None, None);
             return Ok(());
         }
 
@@ -516,14 +515,7 @@ pub async fn enqueue_download(
             None
         };
 
-        let args = build_ytdlp_args(
-            &req,
-            &final_dir,
-            &cache_str,
-            cookies,
-            attempt,
-            &tools,
-        );
+        let args = build_ytdlp_args(&req, &final_dir, &cache_str, cookies, attempt, &tools, None);
 
         let result = run_attempt(&app, &state, &req, &engine_choice, args).await;
 
@@ -545,22 +537,13 @@ pub async fn enqueue_download(
             AttemptResult::Cancelled => {
                 state.tasks.lock().await.remove(&req.id);
                 cleanup_partial_files(&final_dir);
-                emit_update(
-                    &app,
-                    &req.id,
-                    "cancelled",
-                    0.0,
-                    "-",
-                    "-",
-                    None,
-                    None,
-                );
+                emit_update(&app, &req.id, "cancelled", 0.0, "-", "-", None, None);
                 return Ok(());
             }
             AttemptResult::SpawnFailed(err) => {
                 let friendly = humanize_ytdlp_error(&err);
                 let score = engine::error_informative_score(&err);
-                best_error = keep_better_error(best_error, score, friendly);
+                best_error = keep_better_error(best_error, score, friendly, err);
                 // Panne du binaire (introuvable, verrouillé...) : changer de
                 // client YouTube ne résoudra rien, on s'arrête tout de suite.
                 break;
@@ -571,10 +554,82 @@ pub async fn enqueue_download(
                 retryable,
             } => {
                 let score = engine::error_informative_score(&raw);
-                best_error = keep_better_error(best_error, score, friendly);
+                best_error = keep_better_error(best_error, score, friendly, raw);
                 if !retryable || index + 1 == total {
                     break;
                 }
+            }
+        }
+    }
+
+    // Repli automatique : certains couples vidéo/audio ne peuvent pas être
+    // assemblés dans le conteneur demandé (ex. H.264 + Opus dans WebM, ou
+    // VP9/Opus dans MP4 selon le build FFmpeg). MKV accepte tous les codecs,
+    // et les formats déjà téléchargés sont réutilisés grâce à --continue.
+    let needs_mkv_fallback = req.quality != "audio"
+        && req.container != "mkv"
+        && best_error
+            .as_ref()
+            .map(|(_, _, raw)| is_ffmpeg_merge_failure(raw))
+            .unwrap_or(false);
+
+    if needs_mkv_fallback {
+        emit_update(
+            &app,
+            &req.id,
+            "downloading",
+            0.0,
+            "Assemblage alternatif (MKV)...",
+            "-",
+            None,
+            None,
+        );
+
+        let fallback_attempt = &attempts[0];
+        let cookies = if fallback_attempt.use_cookies {
+            valid_cookies_file.clone()
+        } else {
+            None
+        };
+        let args = build_ytdlp_args(
+            &req,
+            &final_dir,
+            &cache_str,
+            cookies,
+            fallback_attempt,
+            &tools,
+            Some("mkv"),
+        );
+
+        match run_attempt(&app, &state, &req, &engine_choice, args).await {
+            AttemptResult::Completed(file_path) => {
+                state.tasks.lock().await.remove(&req.id);
+                emit_update(
+                    &app,
+                    &req.id,
+                    "completed",
+                    100.0,
+                    "-",
+                    "00:00",
+                    None,
+                    file_path,
+                );
+                return Ok(());
+            }
+            AttemptResult::Cancelled => {
+                state.tasks.lock().await.remove(&req.id);
+                cleanup_partial_files(&final_dir);
+                emit_update(&app, &req.id, "cancelled", 0.0, "-", "-", None, None);
+                return Ok(());
+            }
+            AttemptResult::Failed { friendly, raw, .. } => {
+                let score = engine::error_informative_score(&raw);
+                best_error = keep_better_error(best_error, score, friendly, raw);
+            }
+            AttemptResult::SpawnFailed(err) => {
+                let friendly = humanize_ytdlp_error(&err);
+                let score = engine::error_informative_score(&err);
+                best_error = keep_better_error(best_error, score, friendly, err);
             }
         }
     }
@@ -587,7 +642,7 @@ pub async fn enqueue_download(
     }
 
     let friendly = best_error
-        .map(|(_, message)| message)
+        .map(|(_, message, _)| message)
         .unwrap_or_else(|| "Échec yt-dlp : erreur inconnue.".to_string());
 
     state.tasks.lock().await.remove(&req.id);
@@ -605,15 +660,16 @@ pub async fn enqueue_download(
 }
 
 fn keep_better_error(
-    current: Option<(usize, String)>,
+    current: Option<(usize, String, String)>,
     score: usize,
     message: String,
-) -> Option<(usize, String)> {
+    raw: String,
+) -> Option<(usize, String, String)> {
     match current {
-        Some((best_score, best_message)) if best_score >= score => {
-            Some((best_score, best_message))
+        Some((best_score, best_message, best_raw)) if best_score >= score => {
+            Some((best_score, best_message, best_raw))
         }
-        _ => Some((score, message)),
+        _ => Some((score, message, raw)),
     }
 }
 
@@ -633,11 +689,7 @@ pub async fn toggle_pause_task(
         emit_update(
             &app,
             &id,
-            if task.paused {
-                "paused"
-            } else {
-                "downloading"
-            },
+            if task.paused { "paused" } else { "downloading" },
             -1.0,
             if task.paused {
                 "En pause"
@@ -679,4 +731,34 @@ pub async fn cancel_task(
 
     emit_update(&app, &id, "cancelled", 0.0, "-", "-", None, None);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::video_sort_spec;
+
+    #[test]
+    fn mp4_sorting_avoids_vp9_and_opus() {
+        let sort = video_sort_spec("modern", "mp4").unwrap();
+        assert!(sort.contains("av01"), "{sort}");
+        assert!(sort.contains("acodec:m4a"), "{sort}");
+        assert!(!sort.contains("vp9"), "{sort}");
+        assert!(!sort.contains("opus"), "{sort}");
+    }
+
+    #[test]
+    fn webm_sorting_avoids_h264_and_aac() {
+        let sort = video_sort_spec("modern", "webm").unwrap();
+        assert!(sort.contains("vp9"), "{sort}");
+        assert!(sort.contains("acodec:opus"), "{sort}");
+        assert!(!sort.contains("h264"), "{sort}");
+        assert!(!sort.contains("m4a"), "{sort}");
+    }
+
+    #[test]
+    fn mkv_accepts_every_codec() {
+        let sort = video_sort_spec("modern", "mkv").unwrap();
+        assert!(sort.contains("av01"), "{sort}");
+        assert!(sort.contains("acodec:opus"), "{sort}");
+    }
 }
