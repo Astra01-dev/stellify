@@ -35,11 +35,17 @@ pub fn validate_local_cookies_file(raw_path: &str) -> Result<Option<String>, Str
     if !path.is_absolute() {
         return Err("Le chemin du fichier cookies doit être un chemin absolu local.".into());
     }
-    if path.extension().and_then(|e| e.to_str()).map(|e| e.to_lowercase()) != Some("txt".into()) {
+    if path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_lowercase())
+        != Some("txt".into())
+    {
         return Err("Seuls les fichiers texte (.txt) au format Netscape sont acceptés.".into());
     }
-    let meta = fs::metadata(path)
-        .map_err(|_| "Le fichier cookies.txt sélectionné est introuvable sur cet ordinateur.".to_string())?;
+    let meta = fs::metadata(path).map_err(|_| {
+        "Le fichier cookies.txt sélectionné est introuvable sur cet ordinateur.".to_string()
+    })?;
     if !meta.is_file() {
         return Err("Le chemin sélectionné n'est pas un fichier valide.".into());
     }
@@ -73,7 +79,13 @@ fn extract_ytdlp_error_line(raw_err: &str) -> String {
         .rev()
         .find(|l| l.trim_start().starts_with("ERROR:"))
         .map(|l| l.trim_start().trim_start_matches("ERROR:").trim())
-        .or_else(|| raw_err.lines().rev().find(|l| !l.trim().is_empty()).map(|l| l.trim()))
+        .or_else(|| {
+            raw_err
+                .lines()
+                .rev()
+                .find(|l| !l.trim().is_empty())
+                .map(|l| l.trim())
+        })
         .unwrap_or("Erreur inconnue");
 
     // Ne jamais exposer de chemins locaux complets dans les messages d'erreur
@@ -82,6 +94,80 @@ fn extract_ytdlp_error_line(raw_err: &str) -> String {
     } else {
         line.to_string()
     }
+}
+
+/// Vrai quand yt-dlp n'a pas pu utiliser FFmpeg/FFprobe du tout (binaire absent,
+/// chemin invalide, quarantaine antivirus). Un nouveau conteneur n'y changera rien.
+pub fn is_ffmpeg_missing(raw_err: &str) -> bool {
+    let lower = raw_err.to_lowercase();
+    lower.contains("ffmpeg not found")
+        || lower.contains("ffprobe not found")
+        || lower.contains("ffmpeg is not installed")
+        || (lower.contains("ffmpeg-location") && lower.contains("does not exist"))
+}
+
+/// Vrai quand l'echec vient du merge/post-traitement FFmpeg et qu'un autre
+/// conteneur (MKV, qui accepte tous les codecs) peut le resoudre.
+pub fn is_ffmpeg_merge_failure(raw_err: &str) -> bool {
+    if is_ffmpeg_missing(raw_err) {
+        return false;
+    }
+    let lower = raw_err.to_lowercase();
+    (lower.contains("conversion failed")
+        || lower.contains("could not find tag")
+        || lower.contains("not supported in container")
+        || lower.contains("failed to merge")
+        || lower.contains("merger")
+        || lower.contains("ffmpeg exited with code")
+        || lower.contains("error while opening encoder"))
+        && !lower.contains("no space left")
+}
+
+/// Extrait la ligne FFmpeg la plus parlante pour l'afficher a l'utilisateur
+/// au lieu de masquer la cause derriere un message generique.
+fn extract_ffmpeg_detail(raw_err: &str) -> Option<String> {
+    const HINTS: [&str; 16] = [
+        "conversion failed",
+        "could not find tag",
+        "not supported in container",
+        "invalid data found",
+        "permission denied",
+        "error while opening",
+        "unable to find a suitable output format",
+        "at least one output file",
+        "could not write header",
+        "input/output error",
+        "moov atom not found",
+        "no such file or directory",
+        "unknown encoder",
+        "error initializing",
+        "ffmpeg exited with code",
+        "ffprobe not found",
+    ];
+
+    let mut found: Option<&str> = None;
+    for line in raw_err.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.to_lowercase().starts_with("warning:") {
+            continue;
+        }
+        let lower = trimmed.to_lowercase();
+        if HINTS.iter().any(|hint| lower.contains(hint)) {
+            found = Some(trimmed);
+        }
+    }
+
+    found.map(|line| {
+        let cleaned = line
+            .trim_start_matches("ERROR:")
+            .trim_start_matches("Postprocessing:")
+            .trim();
+        let mut detail: String = cleaned.chars().take(180).collect();
+        if cleaned.chars().count() > 180 {
+            detail.push('…');
+        }
+        detail
+    })
 }
 
 pub fn humanize_ytdlp_error(raw_err: &str) -> String {
@@ -130,11 +216,30 @@ pub fn humanize_ytdlp_error(raw_err: &str) -> String {
     {
         "Coupure ou instabilité réseau détectée. Vérifiez votre connexion Internet puis cliquez sur Réessayer.".into()
     } else if lower.contains("copyright") {
-        "Téléchargement impossible : cette vidéo est bloquée pour des raisons de droits d'auteur.".into()
+        "Téléchargement impossible : cette vidéo est bloquée pour des raisons de droits d'auteur."
+            .into()
     } else if lower.contains("no space left") {
         "Espace disque insuffisant dans le dossier de destination choisi.".into()
-    } else if lower.contains("ffmpeg") {
-        "Erreur d'assemblage FFmpeg (image + son). Essayez le conteneur MP4 ou MKV dans les options.".into()
+    } else if is_ffmpeg_missing(raw_err) {
+        "[ACTION:SETTINGS] FFmpeg est introuvable ou bloqué sur cet ordinateur : Stellify ne peut pas assembler l'image et le son. Réinstallez Stellify ou vérifiez que ffmpeg.exe n'est pas mis en quarantaine par l'antivirus, puis réessayez.".into()
+    } else if is_ffmpeg_merge_failure(raw_err) {
+        let detail = extract_ffmpeg_detail(raw_err)
+            .unwrap_or_else(|| "le fichier n'a pas pu être assemblé".to_string());
+        format!(
+            "Erreur d'assemblage FFmpeg : {}. Essayez le conteneur MKV dans les options.",
+            detail
+        )
+    } else if lower.contains("ffmpeg")
+        || lower.contains("ffprobe")
+        || lower.contains("conversion failed")
+        || lower.contains("postprocessing")
+    {
+        let detail = extract_ffmpeg_detail(raw_err)
+            .unwrap_or_else(|| "le traitement du fichier a échoué".to_string());
+        format!(
+            "Échec du traitement FFmpeg : {}. Essayez le conteneur MKV dans les options.",
+            detail
+        )
     } else {
         let detail = extract_ytdlp_error_line(raw_err);
         format!("Échec yt-dlp : {}", detail)
@@ -151,5 +256,47 @@ pub fn cleanup_partial_files(dir: &str) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ffmpeg_merge_error_keeps_the_real_cause() {
+        let raw = "ERROR: Postprocessing: Conversion failed!\n";
+        let message = humanize_ytdlp_error(raw);
+        assert!(message.contains("Conversion failed!"), "{message}");
+        assert!(message.contains("MKV"), "{message}");
+    }
+
+    #[test]
+    fn ffmpeg_missing_gets_an_actionable_message() {
+        let raw = "WARNING: ffmpeg-location C:\\x\\ffmpeg.exe does not exist! Continuing without ffmpeg\nERROR: Postprocessing: ffmpeg not found. Please install or provide the path using --ffmpeg-location\n";
+        let message = humanize_ytdlp_error(raw);
+        assert!(message.contains("Réinstallez Stellify"), "{message}");
+        assert!(is_ffmpeg_missing(raw));
+        assert!(!is_ffmpeg_merge_failure(raw));
+    }
+
+    #[test]
+    fn merge_failure_detection_is_selective() {
+        assert!(is_ffmpeg_merge_failure(
+            "ERROR: Postprocessing: Conversion failed!"
+        ));
+        assert!(is_ffmpeg_merge_failure(
+            "Could not find tag for codec opus in stream #1"
+        ));
+        assert!(!is_ffmpeg_merge_failure(
+            "ERROR: [youtube] abc: Video unavailable"
+        ));
+        assert!(!is_ffmpeg_merge_failure("No space left on device"));
+    }
+
+    #[test]
+    fn unrelated_errors_keep_their_own_message() {
+        let message = humanize_ytdlp_error("ERROR: [youtube] abc: Video unavailable\n");
+        assert!(message.contains("plus disponible"), "{message}");
     }
 }

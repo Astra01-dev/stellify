@@ -112,8 +112,8 @@
 
   async function donate() {
     const amount = Math.round(Number(donateAmount));
-    if (!Number.isFinite(amount) || amount <= 0) {
-      showToast('Indiquez un montant supérieur à 0 FCFA.', 'error');
+    if (!Number.isFinite(amount) || amount < 100) {
+      showToast('Indiquez un montant d’au moins 100 FCFA.', 'error');
       return;
     }
     try {
@@ -313,7 +313,7 @@
         <input
           class="support-input amount"
           type="number"
-          min="1"
+          min="100"
           step="100"
           bind:value={donateAmount}
           aria-label="Montant du don en FCFA"
