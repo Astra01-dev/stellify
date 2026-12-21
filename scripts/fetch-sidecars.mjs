@@ -31,6 +31,7 @@ const argv = process.argv.slice(2);
 const CHECK_ONLY = argv.includes('--check');
 const FORCE = argv.includes('--force');
 const WITH_DENO = !argv.includes('--no-deno');
+const IS_CI = process.env.CI === 'true';
 
 function log(message) {
   console.log(`[sidecars] ${message}`);
@@ -114,6 +115,17 @@ async function main() {
   const lock = JSON.parse(fs.readFileSync(LOCK_PATH, 'utf8'));
   const triple = detectTargetTriple(lock);
 
+  if (IS_CI) {
+    const missing = Object.entries(lock.binaries)
+      .filter(([stem, spec]) => (WITH_DENO || stem !== 'deno') && !spec.sha256)
+      .map(([stem]) => stem);
+    if (missing.length > 0) {
+      fail(
+        `Empreinte(s) SHA-256 absente(s) dans sidecars.lock.json pour la CI : ${missing.join(', ')}.`
+      );
+    }
+  }
+
   fs.mkdirSync(BINARIES_DIR, { recursive: true });
   let changed = false;
   let failures = 0;
@@ -134,7 +146,7 @@ async function main() {
       source = 'cache local';
     }
 
-    if (!buffer && !CHECK_ONLY) {
+    if (!buffer && !CHECK_ONLY && !IS_CI) {
       for (const candidate of localCandidates(stem)) {
         if (fs.existsSync(candidate)) {
           buffer = fs.readFileSync(candidate);

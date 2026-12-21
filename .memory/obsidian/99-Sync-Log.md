@@ -3,17 +3,13 @@
 
 > Fichier généré par `pnpm memory:sync` — ne pas éditer à la main.
 
-- Dernière synchronisation : `2026-12-21T14:47:51.491Z`
-- Empreinte : `85b35b374f56`
-- Fichiers suivis modifiés : **5**
+- Dernière synchronisation : `2026-12-21T19:03:53.384Z`
+- Empreinte : `e21e988adeaa`
+- Fichiers suivis modifiés : **1**
 
 ## Fichiers modifiés
 
-- `website/src/components/FeaturesGrid.astro` → [[03-Pipeline-Release-Astro]]
-- `website/src/components/HeroDownload.astro` → [[03-Pipeline-Release-Astro]]
-- `website/src/components/Navbar.astro` → [[03-Pipeline-Release-Astro]]
-- `website/src/data/release.json` → [[03-Pipeline-Release-Astro]]
-- `website/src/styles/macchiato.css` → [[03-Pipeline-Release-Astro]]
+- `scripts/fetch-sidecars.mjs` → [[05-Workflow-Memoire-Tokens]]
 
 ## Rappels
 - Ordre de lecture : `.memory/graph/code-graph.md` → fiche ciblée → plages de lignes.

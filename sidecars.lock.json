@@ -1,5 +1,5 @@
 {
-  "$comment": "Binaires embarqués par Tauri (externalBin). Les empreintes sont remplies au premier fetch puis vérifiées à chaque exécution. Ne jamais committer les .exe eux-mêmes (voir .gitignore).",
+  "$comment": "Binaires embarqués par Tauri (externalBin). Les empreintes SHA-256 portent sur le binaire extrait et sont vérifiées à chaque exécution. Ne jamais committer les .exe eux-mêmes (voir .gitignore).",
   "targetTriple": "auto",
   "binaries": {
     "yt-dlp": {
@@ -8,8 +8,8 @@
       "kind": "exe"
     },
     "ffmpeg": {
-      "url": "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip",
-      "sha256": "3ab4a9c404504ebff6662d6a48661db952f88ee7fb7d5949a711cad7a763b2cf",
+      "url": "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
+      "sha256": "ed8f66cb877087a96f5bbb40a2944f0e764f2ad8870d5cb647360d912e62bc07",
       "kind": "zip",
       "member": "ffmpeg.exe"
     },
