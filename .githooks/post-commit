@@ -1,0 +1,12 @@
+#!/bin/sh
+# Stellify — hook post-commit (non bloquant).
+# Régénère la mémoire locale (.memory/) si du code suivi a changé.
+# Installé par `pnpm hooks:install` ; retirer avec `pnpm hooks:install --uninstall`.
+
+changed=$(git diff-tree --no-commit-id --name-only -r HEAD 2>/dev/null)
+
+if printf '%s\n' "$changed" | grep -Eq '^(src/|src-tauri/src/|website/src/|scripts/)'; then
+  (node scripts/memory-sync.mjs --light --quiet >/dev/null 2>&1 &)
+fi
+
+exit 0

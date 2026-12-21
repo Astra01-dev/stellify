@@ -67,6 +67,9 @@ jobs:
       - name: Type-check frontend
         run: pnpm check
 
+      - name: Memory hygiene check
+        run: pnpm memory:check
+
       - name: Build Tauri bundle
         run: pnpm tauri build
 

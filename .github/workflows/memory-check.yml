@@ -1,0 +1,49 @@
+name: Memory check
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.memory/**'
+      - 'AGENTS.md'
+      - 'scripts/memory-sync.mjs'
+      - 'scripts/install-hooks.mjs'
+      - '.githooks/**'
+      - 'package.json'
+      - '.github/workflows/memory-check.yml'
+  pull_request:
+    paths:
+      - '.memory/**'
+      - 'AGENTS.md'
+      - 'scripts/memory-sync.mjs'
+      - 'scripts/install-hooks.mjs'
+      - '.githooks/**'
+      - 'package.json'
+      - '.github/workflows/memory-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  memory:
+    name: Garde-fous mémoire (.memory / AGENTS / vault)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Syntaxe des scripts mémoire
+        run: |
+          node --check scripts/memory-sync.mjs
+          node --check scripts/install-hooks.mjs
+
+      - name: Vérifier .memory/, AGENTS.md et l'index Obsidian
+        run: node scripts/memory-sync.mjs --check
