@@ -3,20 +3,17 @@
 
 > Fichier généré par `pnpm memory:sync` — ne pas éditer à la main.
 
-- Dernière synchronisation : `2026-12-21T14:25:18.115Z`
-- Empreinte : `576af92230a5`
-- Fichiers suivis modifiés : **8**
+- Dernière synchronisation : `2026-12-21T14:47:51.491Z`
+- Empreinte : `85b35b374f56`
+- Fichiers suivis modifiés : **5**
 
 ## Fichiers modifiés
 
-- `scripts/install-hooks.mjs` → [[05-Workflow-Memoire-Tokens]]
-- `scripts/memory-sync.mjs` → [[05-Workflow-Memoire-Tokens]]
-- `src-tauri/src/commands/download.rs` → [[01-Architecture-Engine-YTDLP]]
-- `src-tauri/src/models.rs` → [[01-Architecture-Engine-YTDLP]]
-- `src/App.svelte` → [[02-Frontend-SvelteKit-UI]]
-- `src/lib/components/QueueList.svelte` → [[02-Frontend-SvelteKit-UI]]
-- `src/lib/types.ts` → [[02-Frontend-SvelteKit-UI]]
 - `website/src/components/FeaturesGrid.astro` → [[03-Pipeline-Release-Astro]]
+- `website/src/components/HeroDownload.astro` → [[03-Pipeline-Release-Astro]]
+- `website/src/components/Navbar.astro` → [[03-Pipeline-Release-Astro]]
+- `website/src/data/release.json` → [[03-Pipeline-Release-Astro]]
+- `website/src/styles/macchiato.css` → [[03-Pipeline-Release-Astro]]
 
 ## Rappels
 - Ordre de lecture : `.memory/graph/code-graph.md` → fiche ciblée → plages de lignes.

@@ -24,6 +24,12 @@ const features = [
     title: 'Confidentialité garantie',
     desc: 'Fonctionne sans cookies par défaut. Vos fichiers locaux et préférences restent strictement sur votre PC.',
     accent: 'var(--ctp-teal)'
+  },
+  {
+    title: 'Open-Source & transparent',
+    desc: 'Stellify est open-source : code source ouvert et transparent sur GitHub, gratuit, sans publicité ni tracking.',
+    accent: 'var(--ctp-blue)',
+    link: 'https://github.com/Astra01-dev/stellify'
   }
 ];
 ---
@@ -41,6 +47,11 @@ const features = [
           <span class="accent-bar" style={`background: ${f.accent}`}></span>
           <h3>{f.title}</h3>
           <p>{f.desc}</p>
+          {f.link && (
+            <a class="feature-link" href={f.link} target="_blank" rel="noopener noreferrer">
+              {f.link}
+            </a>
+          )}
         </article>
       ))}
     </div>
@@ -69,28 +80,24 @@ const features = [
   }
 
   .grid {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 16px;
   }
 
   .feature-card {
-    flex: 1 1 240px;
-    max-width: calc((100% - 32px) / 3);
+    min-width: 0;
   }
 
   @media (max-width: 860px) {
-    .feature-card {
-      flex-basis: calc((100% - 16px) / 2);
-      max-width: calc((100% - 16px) / 2);
+    .grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 
   @media (max-width: 560px) {
-    .feature-card {
-      flex-basis: 100%;
-      max-width: none;
+    .grid {
+      grid-template-columns: 1fr;
     }
   }
 
@@ -125,5 +132,19 @@ const features = [
   .feature-card p {
     font-size: 0.84rem;
     color: var(--ctp-subtext0);
+  }
+
+  .feature-link {
+    margin-top: auto;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--ctp-blue);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    overflow-wrap: anywhere;
+  }
+
+  .feature-link:hover {
+    color: var(--ctp-text);
   }
 </style>

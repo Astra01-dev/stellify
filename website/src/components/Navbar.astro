@@ -22,8 +22,7 @@ import release from '../data/release.json';
     position: sticky;
     top: 0;
     z-index: 40;
-    background: rgba(24, 25, 38, 0.85);
-    backdrop-filter: blur(12px);
+    background: var(--ctp-crust);
     border-bottom: 1px solid var(--ctp-surface0);
   }
 
@@ -46,7 +45,7 @@ import release from '../data/release.json';
     height: 32px;
     border-radius: 8px;
     object-fit: cover;
-    box-shadow: 0 4px 12px rgba(198, 160, 246, 0.25);
+    border: 1px solid var(--ctp-surface1);
   }
 
   .brand-name {
