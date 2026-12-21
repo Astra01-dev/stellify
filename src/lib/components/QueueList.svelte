@@ -8,6 +8,19 @@
   export let onRetryTask: (task: DownloadTask, forceAutoQuality?: boolean) => void;
   export let onOpenSettings: () => void;
 
+  function formatBytes(bytes?: number): string {
+    if (bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return '';
+    if (bytes < 1024) return `${bytes} o`;
+    const units = ['Ko', 'Mo', 'Go', 'To'];
+    let value = bytes / 1024;
+    let unit = 0;
+    while (value >= 1024 && unit < units.length - 1) {
+      value /= 1024;
+      unit++;
+    }
+    return `${value.toLocaleString('fr-FR', { maximumFractionDigits: value >= 100 ? 0 : 1 })} ${units[unit]}`;
+  }
+
   function parseErrorAction(raw?: string): {
     text: string;
     action: 'settings' | 'auto_quality' | 'retry' | null;
@@ -118,6 +131,9 @@
     <div class="task-list">
       {#each $tasks as task (task.id)}
         {@const parsedErr = task.status === 'error' ? parseErrorAction(task.errorMessage) : null}
+        {@const indeterminate =
+          Boolean(task.indeterminate) || ['merging', 'postprocessing'].includes(task.status)}
+        {@const downloadedLabel = formatBytes(task.downloadedBytes)}
         <div class="task-item {task.status}">
           {#if task.thumbnail}
             <img src={task.thumbnail} alt="" class="task-thumb" />
@@ -130,10 +146,27 @@
             <div class="task-top">
               <span class="task-title" title={task.title}>{task.title}</span>
               <span class="badge">{task.qualityLabel}</span>
+              {#if task.subtitlesStatus === 'verified'}
+                <span class="sub-badge ok" title="Sous-titres vérifiés sur le disque">
+                  <Icon name="check" size={10} />
+                  <span>Sous-titres</span>
+                </span>
+              {:else if task.subtitlesStatus === 'missing'}
+                <span class="sub-badge missing" title="Sous-titres demandés mais introuvables">
+                  <span>Sous-titres indisponibles</span>
+                </span>
+              {/if}
             </div>
 
-            <div class="progress-track">
-              <div class="progress-fill {task.status}" style="width: {task.percent}%"></div>
+            <div class="progress-track" class:indeterminate aria-hidden="true">
+              {#if indeterminate}
+                <div class="progress-pulse"></div>
+              {:else}
+                <div
+                  class="progress-fill {task.status}"
+                  style="width: {Math.max(0, Math.min(100, task.percent))}%"
+                ></div>
+              {/if}
             </div>
 
             <div class="task-bottom" class:error-layout={task.status === 'error'}>
@@ -150,8 +183,16 @@
                   {parsedErr.text}
                 {:else if task.status === 'processing'}
                   Post-traitement FFmpeg en cours...
+                {:else if task.status === 'merging'}
+                  Fusion des pistes (FFmpeg)...
+                {:else if task.status === 'postprocessing'}
+                  Post-traitement (sous-titres, métadonnées)...
                 {:else if task.status === 'paused'}
                   En pause • {task.percent.toFixed(1)}%
+                {:else if indeterminate}
+                  <span class="mini-spinner" aria-hidden="true"></span>
+                  {#if downloadedLabel}{downloadedLabel} téléchargés{:else}Téléchargement en cours…{/if}
+                  {#if task.speed && task.speed !== '-'} • {task.speed}{/if}
                 {:else}
                   {task.percent.toFixed(1)}% • {task.speed} • {task.eta}
                 {/if}
@@ -363,5 +404,80 @@
 
   .progress-fill.error {
     background: var(--ctp-red);
+  }
+
+  .progress-track.indeterminate {
+    position: relative;
+  }
+
+  .progress-pulse {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 35%;
+    background: linear-gradient(90deg, transparent, var(--ctp-blue), var(--ctp-mauve), transparent);
+    animation: progress-slide 1.15s ease-in-out infinite;
+  }
+
+  @keyframes progress-slide {
+    0% {
+      transform: translateX(-110%);
+    }
+    100% {
+      transform: translateX(310%);
+    }
+  }
+
+  .mini-spinner {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    margin-right: 5px;
+    vertical-align: -1px;
+    border: 2px solid var(--ctp-surface1);
+    border-top-color: var(--ctp-blue);
+    border-radius: 50%;
+    animation: mini-spin 0.8s linear infinite;
+  }
+
+  @keyframes mini-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .sub-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
+    padding: 2px 6px;
+    border-radius: 999px;
+    font-size: 0.66rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .sub-badge.ok {
+    color: var(--ctp-green);
+    background: color-mix(in srgb, var(--ctp-green) 14%, transparent);
+  }
+
+  .sub-badge.missing {
+    color: var(--ctp-peach);
+    background: color-mix(in srgb, var(--ctp-peach) 14%, transparent);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mini-spinner,
+    .progress-pulse {
+      animation: none;
+    }
+
+    .progress-pulse {
+      width: 100%;
+      opacity: 0.55;
+    }
   }
 </style>

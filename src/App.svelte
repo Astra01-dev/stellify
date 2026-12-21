@@ -40,7 +40,9 @@
   let sleepAfterQueue = false;
 
   $: activeTasksCount = $tasks.filter((t) =>
-    ['queued', 'downloading', 'paused', 'processing'].includes(t.status)
+    ['queued', 'downloading', 'paused', 'processing', 'merging', 'postprocessing'].includes(
+      t.status
+    )
   ).length;
 
   function notifySystem(title: string, body: string) {
@@ -97,7 +99,10 @@
             speed: upd.speed,
             eta: upd.eta,
             errorMessage: upd.errorMessage,
-            filePath: upd.filePath || t.filePath
+            filePath: upd.filePath || t.filePath,
+            indeterminate: upd.indeterminate ?? false,
+            downloadedBytes: upd.downloadedBytes ?? t.downloadedBytes,
+            subtitlesStatus: upd.subtitlesStatus ?? t.subtitlesStatus
           };
           if (upd.status === 'completed' && t.status !== 'completed') {
             justCompletedTask = nextTask;
@@ -130,7 +135,9 @@
         persistHistory(nextHistory);
 
         const remaining = get(tasks).filter((t) =>
-          ['queued', 'downloading', 'paused', 'processing'].includes(t.status)
+          ['queued', 'downloading', 'paused', 'processing', 'merging', 'postprocessing'].includes(
+            t.status
+          )
         ).length;
         if (remaining === 0) {
           notifySystem(

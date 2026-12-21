@@ -69,10 +69,18 @@ function git(args) {
   return result.stdout;
 }
 
-/** Fichiers suivis modifiés : arbre de travail + dernier commit (hook post-commit). */
+/**
+ * Fichiers suivis modifies : l'arbre de travail s'il contient des changements
+ * suivis (avant commit), sinon le dernier commit (`post-commit` sur arbre propre).
+ * Les deux vues coincident apres commit, l'empreinte reste donc stable.
+ */
 function changedFiles() {
-  const files = new Set();
+  const kept = (list) =>
+    [...new Set(list)]
+      .filter((file) => WATCHED_PREFIXES.some((prefix) => file.startsWith(prefix)))
+      .sort();
 
+  const working = [];
   const status = git(['status', '--porcelain=v1', '--untracked-files=all']);
   if (status) {
     for (const line of status.split(/\r?\n/)) {
@@ -80,20 +88,28 @@ function changedFiles() {
       let file = line.slice(3).trim();
       if (file.includes(' -> ')) file = file.split(' -> ').pop();
       file = file.replace(/^"|"$/g, '').split(path.sep).join('/');
-      files.add(file);
+      working.push(file);
     }
   }
+  const fromWorking = kept(working);
+  if (fromWorking.length > 0) return fromWorking;
 
-  const head = git(['diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD']);
+  const committed = [];
+  const head = git([
+    'diff-tree',
+    '--no-commit-id',
+    '--name-only',
+    '-r',
+    '-m',
+    '--first-parent',
+    'HEAD'
+  ]);
   if (head) {
     for (const line of head.split(/\r?\n/)) {
-      if (line.trim()) files.add(line.trim());
+      if (line.trim()) committed.push(line.trim());
     }
   }
-
-  return [...files]
-    .filter((file) => WATCHED_PREFIXES.some((prefix) => file.startsWith(prefix)))
-    .sort();
+  return kept(committed);
 }
 
 /** Empreinte stable : uniquement la liste des fichiers suivis (indépendante du HEAD). */

@@ -5,9 +5,13 @@ export type TaskStatus =
   | 'downloading'
   | 'paused'
   | 'processing'
+  | 'merging'
+  | 'postprocessing'
   | 'completed'
   | 'error'
   | 'cancelled';
+
+export type SubtitlesStatus = 'verified' | 'missing' | 'none';
 
 export interface SavedTaskParams {
   playlistSubfolder: string | null;
@@ -40,6 +44,9 @@ export interface DownloadTask {
   errorMessage?: string;
   targetDir: string;
   filePath?: string;
+  indeterminate?: boolean;
+  downloadedBytes?: number;
+  subtitlesStatus?: SubtitlesStatus;
   params?: SavedTaskParams;
 }
 
@@ -63,6 +70,9 @@ export interface TaskUpdatePayload {
   eta: string;
   errorMessage?: string;
   filePath?: string;
+  indeterminate?: boolean;
+  downloadedBytes?: number;
+  subtitlesStatus?: SubtitlesStatus;
 }
 
 export interface PlaylistEntry {
