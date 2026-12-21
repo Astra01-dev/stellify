@@ -11,7 +11,7 @@ import release from '../data/release.json';
       </div>
 
       <h1>
-        Téléchargez vos médias <span class="gradient-text">sans friction.</span>
+        Téléchargez vos médias <span class="accent-text">sans friction.</span>
       </h1>
 
       <p class="lead">
@@ -90,9 +90,13 @@ import release from '../data/release.json';
       <div class="hash-box">
         <div class="hash-top">
           <span>Empreinte SHA-256</span>
-          <button type="button" id="copy-sha-btn" data-sha={release.sha256}>Copier</button>
+          <button type="button" id="copy-sha-btn" data-sha={release.sha256} disabled={!release.sha256}>
+            Copier
+          </button>
         </div>
-        <code class="hash-value" title={release.sha256}>{release.sha256}</code>
+        <code class="hash-value" title={release.sha256}>
+          {release.sha256 || 'Disponible après publication CI'}
+        </code>
       </div>
     </aside>
   </div>
@@ -185,7 +189,6 @@ import release from '../data/release.json';
     height: 8px;
     border-radius: 50%;
     background: var(--ctp-green);
-    box-shadow: 0 0 8px var(--ctp-green);
   }
 
   h1 {
@@ -196,10 +199,8 @@ import release from '../data/release.json';
     margin-bottom: 16px;
   }
 
-  .gradient-text {
-    background: linear-gradient(135deg, var(--ctp-mauve), var(--ctp-blue));
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
+  .accent-text {
+    color: var(--ctp-mauve);
   }
 
   .lead {
@@ -301,13 +302,13 @@ import release from '../data/release.json';
     display: inline-flex;
     align-items: center;
     gap: 10px;
-    background: linear-gradient(135deg, var(--ctp-mauve), var(--ctp-blue));
+    background: var(--ctp-mauve);
     color: var(--ctp-crust);
     font-weight: 800;
     font-size: 0.98rem;
     padding: 14px 24px;
     border-radius: 13px;
-    box-shadow: 0 10px 28px rgba(198, 160, 246, 0.28);
+    border: 1px solid var(--ctp-mauve);
     transition: transform 0.15s ease, opacity 0.15s ease;
   }
 
@@ -329,7 +330,6 @@ import release from '../data/release.json';
     display: flex;
     flex-direction: column;
     gap: 18px;
-    box-shadow: 0 18px 40px rgba(24, 25, 38, 0.45);
     min-width: 0;
   }
 
@@ -413,7 +413,12 @@ import release from '../data/release.json';
     cursor: pointer;
   }
 
-  .hash-top button:hover {
+  .hash-top button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .hash-top button:not(:disabled):hover {
     background: var(--ctp-surface1);
   }
 

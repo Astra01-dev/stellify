@@ -1,14 +1,26 @@
 {
   "appName": "Stellify",
   "tagline": "Extraction média haute vitesse • Multi-plateforme & Audio HD",
-  "version": "0.1.3",
-  "releaseDate": "2026-12-11",
+  "version": "0.1.4",
+  "tag": "v0.1.4",
+  "releaseDate": "2026-12-21",
   "platform": "Windows 10 / 11 (64-bit)",
-  "fileName": "Stellify_0.1.3_x64-setup.exe",
-  "downloadUrl": "https://github.com/Astra01-dev/stellify/releases/download/v0.1.3/Stellify_0.1.3_x64-setup.exe",
-  "fileSizeMB": "115.2 Mo",
-  "sha256": "2ea4dc37c75bc146106cf18372849bb54ab3b94b4ae2e3dec991b5b387a471d3",
+  "fileName": "Stellify_0.1.4_x64-setup.exe",
+  "downloadUrl": "https://github.com/Astra01-dev/stellify/releases/download/v0.1.4/Stellify_0.1.4_x64-setup.exe",
+  "fileSizeMB": "À confirmer",
+  "sha256": "",
   "changelog": [
+    {
+      "version": "0.1.4",
+      "date": "2026-12-21",
+      "title": "Mise à jour Stellify v0.1.4",
+      "highlights": [
+        "Progression des téléchargements en temps réel (pourcentage, débit et taille téléchargée) sans plus rester bloqué sur « Connexion »",
+        "Vérification réelle des sous-titres sur le disque : un statut confirme les sous-titres disponibles ou signale leur absence",
+        "Open-Source : code source ouvert et transparent sur GitHub (https://github.com/Astra01-dev/stellify), gratuit, sans publicité ni tracking",
+        "Site épuré : suppression de tous les effets néon et dégradés au profit de surfaces unies, nettes et contrastées"
+      ]
+    },
     {
       "version": "0.1.3",
       "date": "2026-12-11",
@@ -57,5 +69,5 @@
       ]
     }
   ],
-  "githubReleaseUrl": "https://github.com/Astra01-dev/stellify/releases/download/v0.1.3/Stellify_0.1.3_x64-setup.exe"
+  "githubReleaseUrl": "https://github.com/Astra01-dev/stellify/releases/download/v0.1.4/Stellify_0.1.4_x64-setup.exe"
 }
