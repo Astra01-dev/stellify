@@ -7,10 +7,13 @@ use crate::utils::{
     cleanup_partial_files, humanize_ytdlp_error, is_ffmpeg_merge_failure, is_ffmpeg_missing,
     resolve_target_dir, validate_local_cookies_file,
 };
+use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_shell::process::CommandEvent;
 use tauri_plugin_shell::ShellExt;
+use tokio::time::MissedTickBehavior;
 
 /// Outils annexes resolus une fois par telechargement.
 struct Toolchain {
@@ -33,6 +36,13 @@ fn tool_search_dirs(app: &AppHandle) -> Vec<PathBuf> {
     engine_search_dirs(app)
 }
 
+#[derive(Default)]
+struct UpdateExtra {
+    indeterminate: bool,
+    downloaded_bytes: Option<u64>,
+    subtitles_status: Option<String>,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn emit_update(
     app: &AppHandle,
@@ -44,6 +54,31 @@ fn emit_update(
     error_message: Option<String>,
     file_path: Option<String>,
 ) {
+    emit_update_extra(
+        app,
+        id,
+        status,
+        percent,
+        speed,
+        eta,
+        error_message,
+        file_path,
+        UpdateExtra::default(),
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_update_extra(
+    app: &AppHandle,
+    id: &str,
+    status: &str,
+    percent: f64,
+    speed: &str,
+    eta: &str,
+    error_message: Option<String>,
+    file_path: Option<String>,
+    extra: UpdateExtra,
+) {
     let _ = app.emit(
         "task-update",
         TaskUpdatePayload {
@@ -54,6 +89,9 @@ fn emit_update(
             eta: eta.to_string(),
             error_message,
             file_path,
+            indeterminate: extra.indeterminate,
+            downloaded_bytes: extra.downloaded_bytes,
+            subtitles_status: extra.subtitles_status,
         },
     );
 }
@@ -119,7 +157,7 @@ fn push_common_args(
         "--print".into(),
         "after_move:FINALPATH:%(filepath)s".into(),
         "--progress-template".into(),
-        "PROGRESS:%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s".into(),
+        "PROGRESS:%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s".into(),
     ]);
 
     // Runtime JavaScript : indispensable a l'extracteur YouTube moderne.
@@ -298,8 +336,28 @@ fn build_basic_args(
     args
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum SubtitlesStatus {
+    Verified,
+    Missing,
+    None,
+}
+
+impl SubtitlesStatus {
+    fn as_str(self) -> &'static str {
+        match self {
+            SubtitlesStatus::Verified => "verified",
+            SubtitlesStatus::Missing => "missing",
+            SubtitlesStatus::None => "none",
+        }
+    }
+}
+
 enum AttemptResult {
-    Completed(Option<String>),
+    Completed {
+        file_path: Option<String>,
+        subtitles: SubtitlesStatus,
+    },
     Cancelled,
     Failed {
         friendly: String,
@@ -307,6 +365,237 @@ enum AttemptResult {
         retryable: bool,
     },
     SpawnFailed(String),
+}
+
+fn subtitles_requested(req: &DownloadRequest) -> bool {
+    req.embed_subtitles && req.quality != "audio"
+}
+
+/// yt-dlp signale explicitement l'absence ou l'echec des sous-titres.
+fn log_reports_missing_subtitles(log: &str) -> bool {
+    let lower = log.to_ascii_lowercase();
+    if lower.contains("there are no subtitles")
+        || lower.contains("unable to download video subtitles")
+        || lower.contains("no subtitle formats found")
+    {
+        return true;
+    }
+    lower.lines().any(|line| {
+        line.contains("subtitle")
+            && (line.contains("warning")
+                || line.contains("no subtitles")
+                || line.contains("unable")
+                || line.contains("failed")
+                || line.contains("skipping"))
+    })
+}
+
+const SUBTITLE_EXTENSIONS: [&str; 5] = ["srt", "vtt", "ass", "ssa", "lrc"];
+
+fn is_non_empty_subtitle_file(path: &Path) -> bool {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase());
+    let Some(ext) = ext else { return false };
+    if !SUBTITLE_EXTENSIONS.contains(&ext.as_str()) {
+        return false;
+    }
+    fs::metadata(path)
+        .map(|m| m.is_file() && m.len() > 0)
+        .unwrap_or(false)
+}
+
+/// Fichiers de sous-titres non vides associes au fichier final (`Titre.fr.srt`, ...).
+fn subtitle_files_beside(media_path: &Path) -> bool {
+    let Some(dir) = media_path.parent() else {
+        return false;
+    };
+    let Some(stem) = media_path.file_stem().and_then(|s| s.to_str()) else {
+        return false;
+    };
+    let prefix = format!("{stem}.");
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let name = entry.file_name().to_string_lossy().to_string();
+        name.starts_with(&prefix) && is_non_empty_subtitle_file(&entry.path())
+    })
+}
+
+/// Repli quand le nom final n'est pas connu : tout sous-titre non vide ecrit
+/// pendant cette tentative dans le dossier de sortie.
+fn subtitle_files_downloaded_since(dir: &str, since: SystemTime) -> bool {
+    let threshold = since.checked_sub(Duration::from_secs(2)).unwrap_or(since);
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let path = entry.path();
+        if !is_non_empty_subtitle_file(&path) {
+            return false;
+        }
+        fs::metadata(&path)
+            .and_then(|m| m.modified())
+            .map(|modified| modified >= threshold)
+            .unwrap_or(false)
+    })
+}
+
+/// Sous-titres incrustes dans le media final (cas `--embed-subs` ou le fichier
+/// `.srt` externe peut avoir ete supprime apres incorporation).
+fn has_embedded_subtitles(tools: &Toolchain, media_path: &Path) -> bool {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(ffmpeg) = &tools.ffmpeg {
+        if let Some(dir) = ffmpeg.parent() {
+            candidates.push(dir.join(if cfg!(windows) { "ffprobe.exe" } else { "ffprobe" }));
+        }
+    }
+    candidates.push(PathBuf::from(if cfg!(windows) {
+        "ffprobe.exe"
+    } else {
+        "ffprobe"
+    }));
+
+    for probe in candidates {
+        let mut command = std::process::Command::new(&probe);
+        command
+            .args([
+                "-v",
+                "error",
+                "-select_streams",
+                "s",
+                "-show_entries",
+                "stream=index",
+                "-of",
+                "csv=p=0",
+            ])
+            .arg(media_path)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x0800_0000);
+        }
+        let Ok(output) = command.output() else {
+            continue;
+        };
+        if output.status.success() && !String::from_utf8_lossy(&output.stdout).trim().is_empty() {
+            return true;
+        }
+    }
+    false
+}
+
+fn resolve_subtitles_status(
+    req: &DownloadRequest,
+    tools: &Toolchain,
+    final_file_path: Option<&str>,
+    final_dir: &str,
+    log: &str,
+    started: SystemTime,
+) -> SubtitlesStatus {
+    if !subtitles_requested(req) {
+        return SubtitlesStatus::None;
+    }
+
+    let log_missing = log_reports_missing_subtitles(log);
+    let verified = match final_file_path.map(str::trim).filter(|p| !p.is_empty()) {
+        Some(path) => {
+            let media_path = Path::new(path);
+            subtitle_files_beside(media_path)
+                || (media_path.is_file() && has_embedded_subtitles(tools, media_path))
+        }
+        None => subtitle_files_downloaded_since(final_dir, started),
+    };
+
+    if verified {
+        SubtitlesStatus::Verified
+    } else {
+        // `log_missing` documente la cause cote yt-dlp ; sans fichier non vide
+        // sur le disque (ni piste incrustee), on ne certifie rien.
+        let _ = log_missing;
+        SubtitlesStatus::Missing
+    }
+}
+
+fn parse_progress_percent(raw: &str) -> Option<f64> {
+    let cleaned = raw.trim().trim_end_matches('%').trim();
+    if cleaned.is_empty() {
+        return None;
+    }
+    cleaned.parse::<f64>().ok().filter(|p| p.is_finite())
+}
+
+fn parse_optional_u64(raw: &str) -> Option<u64> {
+    let cleaned = raw.trim();
+    if cleaned.is_empty()
+        || cleaned.eq_ignore_ascii_case("na")
+        || cleaned.eq_ignore_ascii_case("n/a")
+        || cleaned.eq_ignore_ascii_case("none")
+    {
+        return None;
+    }
+    cleaned.parse::<u64>().ok()
+}
+
+fn sanitize_progress_field(raw: &str) -> String {
+    let cleaned = raw.trim();
+    if cleaned.is_empty()
+        || cleaned.eq_ignore_ascii_case("na")
+        || cleaned.eq_ignore_ascii_case("n/a")
+        || cleaned.eq_ignore_ascii_case("none")
+        || cleaned.eq_ignore_ascii_case("unknown")
+    {
+        "-".to_string()
+    } else {
+        cleaned.to_string()
+    }
+}
+
+/// Taille cumulee des fichiers partiels (`.part`, fragments, `.ytdl`...) :
+/// repli quand yt-dlp n'emet aucun pourcentage exploitable.
+fn partial_bytes_in_dir(dir: &str) -> u64 {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            if !path.is_file() {
+                return None;
+            }
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            let partial = name.ends_with(".part")
+                || name.contains(".part-frag")
+                || name.ends_with(".ytdl")
+                || name.ends_with(".temp")
+                || name.ends_with(".tmp");
+            if partial {
+                entry.metadata().ok().map(|m| m.len())
+            } else {
+                None
+            }
+        })
+        .sum()
+}
+
+fn format_transfer_rate(bytes_per_sec: f64) -> String {
+    if !bytes_per_sec.is_finite() || bytes_per_sec <= 0.0 {
+        return "-".to_string();
+    }
+    const KIB: f64 = 1024.0;
+    const MIB: f64 = 1024.0 * 1024.0;
+    if bytes_per_sec >= MIB {
+        format!("{:.1} Mo/s", bytes_per_sec / MIB)
+    } else if bytes_per_sec >= KIB {
+        format!("{:.0} Ko/s", bytes_per_sec / KIB)
+    } else {
+        format!("{:.0} o/s", bytes_per_sec)
+    }
 }
 
 /// Vrai si la tache doit s'arreter (annulee ou retiree de la file).
@@ -324,6 +613,8 @@ async fn run_attempt(
     state: &QueueState,
     req: &DownloadRequest,
     eng: &engine::Engine,
+    tools: &Toolchain,
+    final_dir: &str,
     args: Vec<String>,
 ) -> AttemptResult {
     let command = if eng.is_sidecar() {
@@ -361,7 +652,9 @@ async fn run_attempt(
         }
     }
 
-    emit_update(
+    let started = SystemTime::now();
+
+    emit_update_extra(
         app,
         &req.id,
         "downloading",
@@ -370,81 +663,282 @@ async fn run_attempt(
         "-",
         None,
         None,
+        UpdateExtra {
+            indeterminate: true,
+            ..Default::default()
+        },
     );
 
+    let mut stdout_buf = String::new();
     let mut stderr_buffer = String::new();
+    let mut log_buffer = String::new();
     let mut final_file_path: Option<String> = None;
 
-    while let Some(event) = rx.recv().await {
-        match event {
-            CommandEvent::Stdout(line_bytes) => {
-                let line = String::from_utf8_lossy(&line_bytes);
-                if let Some(fpath) = line.strip_prefix("FINALPATH:") {
-                    final_file_path = Some(fpath.trim().to_string());
-                } else if let Some(data) = line.strip_prefix("PROGRESS:") {
-                    let parts: Vec<&str> = data.trim().split('|').collect();
-                    if parts.len() == 3 {
-                        let percent_str = parts[0].trim().trim_end_matches('%');
-                        let percent = percent_str.parse::<f64>().unwrap_or(0.0);
+    let mut last_structured_at: Option<Instant> = None;
+    let mut last_emit_at: Option<Instant> = None;
+    let mut last_disk_sample: Option<(Instant, u64)> = None;
+    let mut post_download_phase = false;
 
-                        let is_paused = {
-                            let tasks = state.tasks.lock().await;
-                            tasks.get(&req.id).map(|t| t.paused).unwrap_or(false)
-                        };
+    let mut ticker = tokio::time::interval(Duration::from_millis(400));
+    ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
 
-                        if !is_paused {
-                            emit_update(
+    loop {
+        tokio::select! {
+            maybe_event = rx.recv() => {
+                let Some(event) = maybe_event else { break };
+                match event {
+                    CommandEvent::Stdout(line_bytes) => {
+                        let text = String::from_utf8_lossy(&line_bytes).to_string();
+                        if !text.is_empty() {
+                            log_buffer.push_str(&text);
+                            stdout_buf.push_str(&text);
+                        }
+
+                        // Decoupage robuste quel que soit le decoupage des chunks
+                        // du plugin : lignes terminees par \n ou \r (progression).
+                        let mut lines: Vec<String> = Vec::new();
+                        while let Some(idx) = stdout_buf.find(|c| c == '\n' || c == '\r') {
+                            let line = stdout_buf[..idx].to_string();
+                            let sep_len = stdout_buf[idx..]
+                                .chars()
+                                .next()
+                                .map(|c| c.len_utf8())
+                                .unwrap_or(1);
+                            stdout_buf.drain(..idx + sep_len);
+                            if !line.trim().is_empty() {
+                                lines.push(line);
+                            }
+                        }
+
+                        for line in lines {
+                            if let Some(fpath) = line.strip_prefix("FINALPATH:") {
+                                final_file_path = Some(fpath.trim().to_string());
+                                continue;
+                            }
+
+                            if let Some(data) = line.strip_prefix("PROGRESS:") {
+                                let parts: Vec<&str> = data.trim().split('|').collect();
+                                if parts.len() < 3 {
+                                    continue;
+                                }
+                                let downloaded =
+                                    parts.get(3).and_then(|v| parse_optional_u64(v));
+                                let total = parts
+                                    .get(4)
+                                    .and_then(|v| parse_optional_u64(v))
+                                    .or_else(|| parts.get(5).and_then(|v| parse_optional_u64(v)));
+                                let (percent, indeterminate) =
+                                    match parse_progress_percent(parts[0]) {
+                                        Some(p) => (p.clamp(0.0, 100.0), false),
+                                        None => match (downloaded, total) {
+                                            (Some(done), Some(all)) if all > 0 => (
+                                                ((done as f64 / all as f64) * 100.0)
+                                                    .clamp(0.0, 100.0),
+                                                false,
+                                            ),
+                                            _ => (0.0, true),
+                                        },
+                                    };
+
+                                last_structured_at = Some(Instant::now());
+                                let is_paused = {
+                                    let tasks = state.tasks.lock().await;
+                                    tasks.get(&req.id).map(|t| t.paused).unwrap_or(false)
+                                };
+                                let due = last_emit_at
+                                    .map(|t| t.elapsed() >= Duration::from_millis(120))
+                                    .unwrap_or(true);
+                                if !is_paused && due {
+                                    last_emit_at = Some(Instant::now());
+                                    let speed = sanitize_progress_field(parts[1]);
+                                    let eta = sanitize_progress_field(parts[2]);
+                                    emit_update_extra(
+                                        app,
+                                        &req.id,
+                                        "downloading",
+                                        percent,
+                                        &speed,
+                                        &eta,
+                                        None,
+                                        None,
+                                        UpdateExtra {
+                                            indeterminate,
+                                            downloaded_bytes: downloaded,
+                                            subtitles_status: None,
+                                        },
+                                    );
+                                }
+                                continue;
+                            }
+
+                            let is_merging =
+                                line.contains("[Merger]") || line.contains("[VideoRemuxer]");
+                            let is_post = line.contains("[ExtractAudio]")
+                                || line.contains("[VideoConvertor]")
+                                || line.contains("[EmbedSubtitle]")
+                                || line.contains("[EmbedThumbnail]")
+                                || line.contains("[SplitChapters]")
+                                || line.contains("[Metadata]");
+                            if is_merging || is_post {
+                                post_download_phase = true;
+                                let (status, label) = if is_merging {
+                                    ("merging", "Fusion des pistes (FFmpeg)...")
+                                } else {
+                                    (
+                                        "postprocessing",
+                                        "Post-traitement (sous-titres, métadonnées)...",
+                                    )
+                                };
+                                emit_update_extra(
+                                    app,
+                                    &req.id,
+                                    status,
+                                    100.0,
+                                    label,
+                                    "-",
+                                    None,
+                                    None,
+                                    UpdateExtra {
+                                        indeterminate: true,
+                                        ..Default::default()
+                                    },
+                                );
+                            }
+                        }
+
+                        // Premier octet recu sans ligne PROGRESS exploitable :
+                        // on signale explicitement l'activite de telechargement.
+                        if final_file_path.is_none()
+                            && last_structured_at.is_none()
+                            && last_emit_at.is_none()
+                            && !post_download_phase
+                        {
+                            let bytes = partial_bytes_in_dir(final_dir);
+                            last_emit_at = Some(Instant::now());
+                            emit_update_extra(
                                 app,
                                 &req.id,
                                 "downloading",
-                                percent,
-                                parts[1].trim(),
-                                parts[2].trim(),
+                                0.0,
+                                "Téléchargement en cours...",
+                                "-",
                                 None,
                                 None,
+                                UpdateExtra {
+                                    indeterminate: true,
+                                    downloaded_bytes: if bytes > 0 { Some(bytes) } else { None },
+                                    subtitles_status: None,
+                                },
                             );
                         }
                     }
-                } else if line.contains("[Merger]")
-                    || line.contains("[ExtractAudio]")
-                    || line.contains("[EmbedSubtitle]")
-                    || line.contains("[EmbedThumbnail]")
-                    || line.contains("[SplitChapters]")
-                {
-                    emit_update(app, &req.id, "processing", 100.0, "-", "00:00", None, None);
-                }
-            }
-            CommandEvent::Stderr(err_bytes) => {
-                stderr_buffer.push_str(&String::from_utf8_lossy(&err_bytes));
-            }
-            CommandEvent::Terminated(payload) => {
-                let was_cancelled = {
-                    let mut tasks = state.tasks.lock().await;
-                    match tasks.get_mut(&req.id) {
-                        Some(task) => {
-                            task.child = None;
-                            task.pid = 0;
-                            task.cancelled
-                        }
-                        None => true,
+                    CommandEvent::Stderr(err_bytes) => {
+                        let text = String::from_utf8_lossy(&err_bytes).to_string();
+                        log_buffer.push_str(&text);
+                        stderr_buffer.push_str(&text);
                     }
-                };
+                    CommandEvent::Terminated(payload) => {
+                        let leftover = std::mem::take(&mut stdout_buf);
+                        for line in leftover.split(['\r', '\n']) {
+                            if let Some(fpath) = line.strip_prefix("FINALPATH:") {
+                                final_file_path = Some(fpath.trim().to_string());
+                            }
+                        }
 
-                if was_cancelled {
-                    return AttemptResult::Cancelled;
+                        let was_cancelled = {
+                            let mut tasks = state.tasks.lock().await;
+                            match tasks.get_mut(&req.id) {
+                                Some(task) => {
+                                    task.child = None;
+                                    task.pid = 0;
+                                    task.cancelled
+                                }
+                                None => true,
+                            }
+                        };
+
+                        if was_cancelled {
+                            return AttemptResult::Cancelled;
+                        }
+
+                        if payload.code == Some(0) {
+                            let subtitles = resolve_subtitles_status(
+                                req,
+                                tools,
+                                final_file_path.as_deref(),
+                                final_dir,
+                                &log_buffer,
+                                started,
+                            );
+                            return AttemptResult::Completed {
+                                file_path: final_file_path,
+                                subtitles,
+                            };
+                        }
+
+                        return AttemptResult::Failed {
+                            friendly: humanize_ytdlp_error(&stderr_buffer),
+                            retryable: engine::is_retryable_error(&stderr_buffer),
+                            raw: stderr_buffer,
+                        };
+                    }
+                    _ => {}
                 }
-
-                if payload.code == Some(0) {
-                    return AttemptResult::Completed(final_file_path);
-                }
-
-                return AttemptResult::Failed {
-                    friendly: humanize_ytdlp_error(&stderr_buffer),
-                    retryable: engine::is_retryable_error(&stderr_buffer),
-                    raw: stderr_buffer,
-                };
             }
-            _ => {}
+            _ = ticker.tick() => {
+                // Repli : fichier .part qui grossit sans PROGRESS structure.
+                let recent = last_structured_at
+                    .map(|t| t.elapsed() < Duration::from_millis(1200))
+                    .unwrap_or(false);
+                if recent || post_download_phase {
+                    continue;
+                }
+                let paused = {
+                    let tasks = state.tasks.lock().await;
+                    tasks.get(&req.id).map(|t| t.paused).unwrap_or(false)
+                };
+                if paused {
+                    continue;
+                }
+                let bytes = partial_bytes_in_dir(final_dir);
+                if bytes == 0 {
+                    continue;
+                }
+                let now = Instant::now();
+                let rate = last_disk_sample.and_then(|(t, prev)| {
+                    let dt = now.duration_since(t).as_secs_f64();
+                    if dt > 0.15 && bytes >= prev {
+                        Some((bytes - prev) as f64 / dt)
+                    } else {
+                        None
+                    }
+                });
+                last_disk_sample = Some((now, bytes));
+                let due = last_emit_at
+                    .map(|t| t.elapsed() >= Duration::from_millis(350))
+                    .unwrap_or(true);
+                if due {
+                    last_emit_at = Some(now);
+                    let speed = rate
+                        .map(format_transfer_rate)
+                        .unwrap_or_else(|| "-".to_string());
+                    emit_update_extra(
+                        app,
+                        &req.id,
+                        "downloading",
+                        0.0,
+                        &speed,
+                        "-",
+                        None,
+                        None,
+                        UpdateExtra {
+                            indeterminate: true,
+                            downloaded_bytes: Some(bytes),
+                            subtitles_status: None,
+                        },
+                    );
+                }
+            }
         }
     }
 
@@ -598,12 +1092,24 @@ pub async fn enqueue_download(
 
         let args = build_ytdlp_args(&req, &final_dir, &cache_str, cookies, attempt, &tools, None);
 
-        let result = run_attempt(&app, &state, &req, &engine_choice, args).await;
+        let result = run_attempt(
+            &app,
+            &state,
+            &req,
+            &engine_choice,
+            &tools,
+            &final_dir,
+            args,
+        )
+        .await;
 
         match result {
-            AttemptResult::Completed(file_path) => {
+            AttemptResult::Completed {
+                file_path,
+                subtitles,
+            } => {
                 state.tasks.lock().await.remove(&req.id);
-                emit_update(
+                emit_update_extra(
                     &app,
                     &req.id,
                     "completed",
@@ -612,6 +1118,10 @@ pub async fn enqueue_download(
                     "00:00",
                     None,
                     file_path,
+                    UpdateExtra {
+                        subtitles_status: Some(subtitles.as_str().to_string()),
+                        ..Default::default()
+                    },
                 );
                 return Ok(());
             }
@@ -685,10 +1195,23 @@ pub async fn enqueue_download(
             Some("mkv"),
         );
 
-        match run_attempt(&app, &state, &req, &engine_choice, args).await {
-            AttemptResult::Completed(file_path) => {
+        match run_attempt(
+            &app,
+            &state,
+            &req,
+            &engine_choice,
+            &tools,
+            &final_dir,
+            args,
+        )
+        .await
+        {
+            AttemptResult::Completed {
+                file_path,
+                subtitles,
+            } => {
                 state.tasks.lock().await.remove(&req.id);
-                emit_update(
+                emit_update_extra(
                     &app,
                     &req.id,
                     "completed",
@@ -697,6 +1220,10 @@ pub async fn enqueue_download(
                     "00:00",
                     None,
                     file_path,
+                    UpdateExtra {
+                        subtitles_status: Some(subtitles.as_str().to_string()),
+                        ..Default::default()
+                    },
                 );
                 return Ok(());
             }
@@ -746,10 +1273,23 @@ pub async fn enqueue_download(
         };
         let args = build_basic_args(&req, &final_dir, &cache_str, cookies, basic_attempt, &tools);
 
-        match run_attempt(&app, &state, &req, &engine_choice, args).await {
-            AttemptResult::Completed(file_path) => {
+        match run_attempt(
+            &app,
+            &state,
+            &req,
+            &engine_choice,
+            &tools,
+            &final_dir,
+            args,
+        )
+        .await
+        {
+            AttemptResult::Completed {
+                file_path,
+                subtitles,
+            } => {
                 state.tasks.lock().await.remove(&req.id);
-                emit_update(
+                emit_update_extra(
                     &app,
                     &req.id,
                     "completed",
@@ -758,6 +1298,10 @@ pub async fn enqueue_download(
                     "00:00",
                     None,
                     file_path,
+                    UpdateExtra {
+                        subtitles_status: Some(subtitles.as_str().to_string()),
+                        ..Default::default()
+                    },
                 );
                 return Ok(());
             }
@@ -880,7 +1424,10 @@ pub async fn cancel_task(
 
 #[cfg(test)]
 mod tests {
-    use super::{build_basic_args, video_sort_spec, Toolchain};
+    use super::{
+        build_basic_args, build_ytdlp_args, log_reports_missing_subtitles, resolve_subtitles_status,
+        video_sort_spec, SubtitlesStatus, Toolchain,
+    };
     use crate::engine::Attempt;
     use crate::models::DownloadRequest;
 
@@ -955,5 +1502,100 @@ mod tests {
         assert!(!joined.contains("--embed-subs"), "{joined}");
         assert!(!joined.contains("--sponsorblock-remove"), "{joined}");
         assert!(!joined.contains("--download-sections"), "{joined}");
+    }
+
+    #[test]
+    fn subtitles_logs_detect_explicit_failures() {
+        assert!(log_reports_missing_subtitles(
+            "WARNING: There are no subtitles for the requested languages"
+        ));
+        assert!(log_reports_missing_subtitles(
+            "ERROR: Unable to download video subtitles for 'fr': HTTP Error 429"
+        ));
+        assert!(log_reports_missing_subtitles(
+            "WARNING: Failed to download subtitles"
+        ));
+        assert!(!log_reports_missing_subtitles(
+            "[info] Writing video subtitles to: video.fr.srt"
+        ));
+    }
+
+    #[test]
+    fn subtitles_disk_verification_requires_non_empty_matching_file() {
+        let root = std::env::temp_dir().join(format!("stellify-subs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let dir = root.to_string_lossy().to_string();
+        let media = root.join("Video test.mp4");
+        let media_str = media.to_string_lossy().to_string();
+
+        let req = sample_request("720");
+        let tools = Toolchain {
+            js_runtime: None,
+            ffmpeg: None,
+        };
+        let started = std::time::SystemTime::now();
+
+        // Aucun fichier de sous-titres -> missing, meme si le log ne dit rien.
+        assert_eq!(
+            resolve_subtitles_status(&req, &tools, Some(&media_str), &dir, "", started),
+            SubtitlesStatus::Missing
+        );
+
+        // Fichier vide -> ignore.
+        std::fs::write(root.join("Video test.fr.srt"), b"").unwrap();
+        assert_eq!(
+            resolve_subtitles_status(
+                &req,
+                &tools,
+                Some(&media_str),
+                &dir,
+                "WARNING: There are no subtitles",
+                started
+            ),
+            SubtitlesStatus::Missing
+        );
+
+        // Fichier non vide correspondant au fichier final -> verified.
+        std::fs::write(
+            root.join("Video test.fr.srt"),
+            b"1\n00:00:00,000 --> 00:00:01,000\nBonjour\n",
+        )
+        .unwrap();
+        assert_eq!(
+            resolve_subtitles_status(&req, &tools, Some(&media_str), &dir, "", started),
+            SubtitlesStatus::Verified
+        );
+
+        // Option desactivee -> none.
+        let mut no_subs = sample_request("720");
+        no_subs.embed_subtitles = false;
+        assert_eq!(
+            resolve_subtitles_status(&no_subs, &tools, Some(&media_str), &dir, "", started),
+            SubtitlesStatus::None
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn embed_subs_args_and_progress_template_expose_bytes() {
+        let req = sample_request("720");
+        let attempt = Attempt {
+            label: "test",
+            extractor_args: None,
+            use_cookies: false,
+        };
+        let tools = Toolchain {
+            js_runtime: None,
+            ffmpeg: None,
+        };
+        let args = build_ytdlp_args(&req, "C:\\out", "C:\\cache", None, &attempt, &tools, None);
+        let joined = args.join(" ");
+
+        assert!(joined.contains("--write-subs"), "{joined}");
+        assert!(joined.contains("--embed-subs"), "{joined}");
+        assert!(joined.contains("progress.downloaded_bytes"), "{joined}");
+        assert!(joined.contains("progress.total_bytes"), "{joined}");
     }
 }

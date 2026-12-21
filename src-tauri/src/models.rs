@@ -8,6 +8,9 @@ pub struct TaskUpdatePayload {
     pub eta: String,
     pub error_message: Option<String>,
     pub file_path: Option<String>,
+    pub indeterminate: bool,
+    pub downloaded_bytes: Option<u64>,
+    pub subtitles_status: Option<String>,
 }
 
 #[derive(Clone, serde::Serialize)]

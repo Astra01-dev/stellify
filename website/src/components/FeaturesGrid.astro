@@ -24,11 +24,6 @@ const features = [
     title: 'Confidentialité garantie',
     desc: 'Fonctionne sans cookies par défaut. Vos fichiers locaux et préférences restent strictement sur votre PC.',
     accent: 'var(--ctp-teal)'
-  },
-  {
-    title: '4 Thèmes Catppuccin',
-    desc: 'Interface native légère propulsée par Tauri v2 avec thèmes Latte, Frappé, Macchiato et Mocha.',
-    accent: 'var(--ctp-pink)'
   }
 ];
 ---
@@ -74,20 +69,28 @@ const features = [
   }
 
   .grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 16px;
   }
 
+  .feature-card {
+    flex: 1 1 240px;
+    max-width: calc((100% - 32px) / 3);
+  }
+
   @media (max-width: 860px) {
-    .grid {
-      grid-template-columns: repeat(2, 1fr);
+    .feature-card {
+      flex-basis: calc((100% - 16px) / 2);
+      max-width: calc((100% - 16px) / 2);
     }
   }
 
   @media (max-width: 560px) {
-    .grid {
-      grid-template-columns: 1fr;
+    .feature-card {
+      flex-basis: 100%;
+      max-width: none;
     }
   }
 
