@@ -4,7 +4,7 @@ Carte d'entrée pour agents IA. **Ordre de lecture obligatoire** : `.memory/grap
 (`pnpm memory:sync`) → fiche ciblée ci-dessous → plages de lignes utiles dans le code.
 
 <!-- memory-sync:start -->
-- **Synchro mémoire** : `2026-12-21T19:03:53.384Z` · 1 fichier(s) suivi(s) modifié(s) · empreinte `e21e988adeaa` · détail dans [[99-Sync-Log]]
+- **Synchro mémoire** : `2026-12-21T20:17:21.733Z` · 1 fichier(s) suivi(s) modifié(s) · empreinte `0ba513997398` · détail dans [[99-Sync-Log]]
 <!-- memory-sync:end -->
 
 ## Fiches
